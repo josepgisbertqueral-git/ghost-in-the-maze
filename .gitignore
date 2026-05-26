@@ -1,0 +1,27 @@
+# Build directories (a qualsevol nivell)
+build/
+build-*/
+**/build/
+**/build-*/
+
+# Qt Creator user settings
+*.pro.user
+*.pro.user.*
+
+# Compiled files
+*.o
+*.obj
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+Makefile*
+
+# Executables
+*.exe
+*.out
+*.app
+
+# Other
+*.autosave
+.qmake.stash

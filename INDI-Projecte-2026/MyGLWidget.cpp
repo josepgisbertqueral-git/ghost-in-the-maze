@@ -1,0 +1,883 @@
+// MyGLWidget.cpp
+#include "MyGLWidget.h"
+#include <iostream>
+#include <stdio.h>
+#include <utility>
+#include <random>
+
+#define CHECK() printOglError(__FILE__, __LINE__, __FUNCTION__)
+#define DEBUG(text) std::cout << __FILE__ << " " << __LINE__ << " " << __FUNCTION__ << ":"<<text<<std::endl;
+
+using namespace glm;
+
+MyGLWidget::MyGLWidget(QWidget *parent) : BL2GLWidget(parent) {
+
+}
+
+MyGLWidget::~MyGLWidget() {
+}
+
+void MyGLWidget::initializeGL ( ){
+
+    BL2GLWidget::initializeGL();
+    DEBUG("InitializeGL");
+    glEnable(GL_DEPTH_TEST);
+    creaBuffersCub();
+    creaBuffersModels();
+    iniLaberint();
+    iniEscena();
+}
+
+void MyGLWidget::paintGL(){
+
+    // Viewport gran
+    glViewport(0, 0, ample, alt);
+    glClearColor(0.5, 0.7, 1.0, 1.0);
+    glClear (GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    isMiniCam = false;
+    iniCamera();
+    pintaLaberint();
+
+    // Càlcul de paràmetres per la miniCam
+    float raMini = 16.0 / 9.0;
+    float proportion = 0.4;
+
+    float ampleMini = ample * proportion;
+    float altMini = ampleMini/raMini;
+
+    if(altMini > alt*proportion){
+        altMini = alt * proportion;
+        ampleMini = ampleMini * raMini;
+    }
+
+    float xPosMini = ample - ampleMini;
+    float yPosMini = 0;
+
+    // MiniCam
+    glViewport(xPosMini, yPosMini, ampleMini, altMini); // FALTA: ajustar bien esto pq no esoty muy segura de que esté bien cuadrado
+    glClearColor(1.0, 1.0, 1.0, 1.0);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(xPosMini, yPosMini, ampleMini, altMini);
+    glClear (GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_SCISSOR_TEST);
+    isMiniCam = true;
+    iniSmallCamera();
+    pintaLaberint();
+
+    glBindVertexArray (0);
+}
+
+void MyGLWidget::iniEscena(){
+    angleMorty = 0.0f;
+    dirMorty = {0.0f, 0.0f, 1.0f};
+
+    angleFantasma = 0.0f;
+    dirFantasma = {0.0f, 0.0f, 1.0f};
+
+    comptadorCoins = 0;
+    radiEscena = 0;
+    modifier = 0;
+
+    calculaCapsaLaberint(centreBaseLaberint, limits);
+    centreEscena = centreBaseLaberint;
+    calculaCentreEscena(centreEscena, radiEscena);
+}
+
+void MyGLWidget::iniCamera()
+{
+    diametre = 2 * radiEscena;
+
+    // 1. Definim el VRP com el centre de l'escena
+    vrp = centreEscena;
+
+    // 2. Situem la càmera (OBS) a una distància diametre en l'eix Y
+    obs = vrp + (diametre * vec3(0, 1, 0));
+
+    // 3. Definim vector UP perpendicular
+    up = vec3(0, 0, -1);
+
+    znear = diametre - radiEscena;
+    zfar = diametre + radiEscena;
+
+    alpha_v = asin(radiEscena/diametre);
+
+    alpha_zoom = alpha_v + modifier;
+
+    if (alpha_zoom < fovMin/2.0f) {
+        alpha_zoom = fovMin/2.0f;
+    }
+
+    if (alpha_zoom > fovMax/2.0f){
+        alpha_zoom = fovMax/2.0f;
+    }
+
+    fov = 2.0f * alpha_zoom;
+
+    if (ra < 1){
+        fov = 2.0f * atan(tan(alpha_zoom) / ra);
+    }
+    fov = 2.0f * alpha_zoom;
+
+    if (ra < 1) {
+        fov = 2.0f * (atan(tan(alpha_zoom)/ra));
+    }
+
+    transformView();
+    transformProjection();
+}
+
+void MyGLWidget::iniSmallCamera(){
+
+    // Els parametres de la VM no cal tocar-los, ja que el que ens interessa es ajustar la VM o la PM individualment
+    transformView();
+    transformProjection();
+}
+
+void MyGLWidget::iniLaberint(){
+
+    connect(&timerCoins,SIGNAL(timeout()),this,SLOT(rotarCoins()));
+    timerCoins.start(80);
+    srand (time(NULL));
+
+    int coinCount = 0;
+
+    // Randomitzador per les monedes
+    std::random_device rd2;
+    std::uniform_int_distribution<int> randomFila(1,18);
+
+    std::random_device rd;
+    std::uniform_int_distribution<int> randomColumna(1,8);
+
+    while(coinCount < 10){
+
+        int i = randomFila(rd2);
+        int j = randomColumna(rd);
+
+        if(laberint[i][j] == 0){
+            laberint[i][j] = 5;
+            coinCount++;
+        }
+    }
+
+}
+
+void MyGLWidget::resizeGL(int w, int h){
+    BL2GLWidget::resizeGL(w,h);
+    ra = float(ample)/float(alt);
+    psy = 45.0f;
+    theta = 45.0f;
+    transformProjection();
+}
+
+void MyGLWidget::calculaCapsaModel(Model &p, float &escala, float alcadaDesitjada, vec3 &CentreBase, vec3 &midesFinalsModels){
+
+    vec3 min, max;
+
+    //Inicialitzem màxims i mínims als valors del primer vèrtex del model
+    min.x = max.x = p.vertices()[0];
+    min.y = max.y = p.vertices()[1];
+    min.z = max.z = p.vertices()[2];
+
+    //Fem un recorregut per tots els següents vèrtexs per trobar màxims i mínims
+    for (unsigned int i = 3; i < p.vertices().size(); i+=3)
+    {
+        //x
+        if (p.vertices()[i+0] < min.x)
+            min.x = p.vertices()[i+0];
+        if (p.vertices()[i+0] > max.x)
+            max.x = p.vertices()[i+0];
+        //y
+        if (p.vertices()[i+1] < min.y)
+            min.y = p.vertices()[i+1];
+        if (p.vertices()[i+1] > max.y)
+            max.y = p.vertices()[i+1];
+        //z
+        if (p.vertices()[i+2] < min.z)
+            min.z = p.vertices()[i+2];
+        if (p.vertices()[i+2] > max.z)
+            max.z = p.vertices()[i+2];
+    }
+
+    escala = alcadaDesitjada/(max.y-min.y);
+
+    midesFinalsModels[0] = (max.x - min.x) * escala;
+    midesFinalsModels[1] = alcadaDesitjada;
+    midesFinalsModels[2] = (max.z - min.z) * escala;
+
+    CentreBase[0] = (min.x+max.x)/2.0;
+    CentreBase[1] = min.y;
+    CentreBase[2] = (min.z+max.z)/2.0;
+
+}
+
+void MyGLWidget::calculaCapsaLaberint(vec3 &Centre, vec3 *limits){
+
+    // Establim min pos
+    limits[0].x = 0.0f;
+    limits[0].y = 0.0f;
+    limits[0].z = 0.0f;
+
+    // Establim max pos
+    limits[1].x = MATRIU_COLUMNES-1;
+    limits[1].y = alturaInicialLaberint;
+    limits[1].z = MATRIU_FILES-1;
+
+    // Obtenim el centre del laberint
+    Centre[0] = (limits[0].x + limits[1].x)/2.0;
+    Centre[1] = (limits[0].y + limits[1].y)/2.0;
+    Centre[2] = (limits[0].z + limits[1].z)/2.0;
+}
+
+void MyGLWidget::calculaCentreEscena(vec3 &Centre, float &radiEscena){
+
+    // Iteradors
+    int i, j, k, l;
+
+    i = j = k = l = 0;
+
+    // 1. Mirem on hi ha torres i modifiquem el centre de l'escena segons les anem trobant
+    // Mirem límit esquerre
+    while (i < MATRIU_FILES){
+        if(laberint[i][0] == 4){
+            limits[0].x -= midesFinalsModels[TOWER].x;
+            break;
+        }else{
+            i++;
+        }
+    }
+
+    // Mirem límit dret
+    while (j < MATRIU_FILES){
+        if(laberint[j][MATRIU_COLUMNES-1] == 4){
+            limits[1].x += midesFinalsModels[TOWER].x;
+            break;
+        }else{
+            j++;
+        }
+    }
+
+    // Mirem límit superior
+    while (k < MATRIU_COLUMNES){
+        if(laberint[0][k] == 4){
+            limits[0].z -= midesFinalsModels[TOWER].z;
+            break;
+        }else{
+            k++;
+        }
+    }
+
+    // Mirem límit inferior
+    while (l < MATRIU_COLUMNES){
+        if(laberint[MATRIU_FILES-1][l] == 4){
+            limits[1].z += midesFinalsModels[TOWER].z;
+            break;
+        }else{
+            l++;
+        }
+    }
+
+    // Com que sabem que sempre hi haurà com a mínim 1 torre, canviem  el límit y
+    limits[1].y = midesFinalsModels[TOWER].y+alturaTerra;
+
+    // 2. Recalculem el centre de l'escena
+    Centre[0] = (limits[0].x + limits[1].x)/2.0;
+    Centre[1] = (limits[0].y + limits[1].y)/2.0;
+    Centre[2] = (limits[0].z + limits[1].z)/2.0;
+
+    // 3. Calculem el radi de l'escena
+    radiEscena = sqrt(pow(limits[1].x - limits[0].x, 2) + pow(limits[1].y - limits[0].y, 2) + pow(limits[1].z - limits[0].z, 2)) / 2.0f;
+}
+
+void MyGLWidget::carregaShaders(){
+
+    BL2GLWidget::carregaShaders();
+
+    // Obtenim identificador per a l'atribut "normal" del vertex shader
+    normalLoc = glGetAttribLocation (program->programId(), "normal");
+    // Obtenim identificador per a l'atribut "ambient" del vertex shader
+    matambLoc = glGetAttribLocation (program->programId(), "ambient");
+    // Obtenim identificador per a l'atribut "difusa" del vertex shader
+    matdiffLoc = glGetAttribLocation (program->programId(), "difusa");
+    // Obtenim identificador per a l'atribut "ambient" del vertex shader
+    matspecLoc = glGetAttribLocation (program->programId(), "especular");
+    // Obtenim identificador per a l'atribut "brillor" del vertex shader
+    matshinLoc = glGetAttribLocation (program->programId(), "brillor");
+
+    // Obtenim identificador dels uniforms
+    PMLoc = glGetUniformLocation(program->programId(), "PM");
+    VMLoc = glGetUniformLocation(program->programId(), "VM");
+
+
+}
+
+void MyGLWidget::creaBuffersCub (){
+    // Dades del cub
+    // Vèrtexs del cub
+    vec3 vertexs[8] = {
+        /* 0*/ vec3( 0.0, 0.0, 0.0),  /* 1*/ vec3( 1.0, 0.0, 0.0),
+        /* 2*/ vec3( 0.0, 1.0, 0.0),  /* 3*/ vec3( 1.0, 1.0, 0.0),
+        /* 4*/ vec3( 0.0, 0.0, 1.0),  /* 5*/ vec3( 1.0, 0.0, 1.0),
+        /* 6*/ vec3( 0.0, 1.0, 1.0),  /* 7*/ vec3( 1.0, 1.0, 1.0)
+    };
+
+    // VBO amb la posició dels vèrtexs
+    vec3 poscub[36] = {  // 12 triangles
+        vertexs[0], vertexs[2], vertexs[1],
+        vertexs[1], vertexs[2], vertexs[3],
+        vertexs[5], vertexs[1], vertexs[7],
+        vertexs[1], vertexs[3], vertexs[7],
+        vertexs[2], vertexs[6], vertexs[3],
+        vertexs[3], vertexs[6], vertexs[7],
+        vertexs[0], vertexs[4], vertexs[6],
+        vertexs[0], vertexs[6], vertexs[2],
+        vertexs[0], vertexs[1], vertexs[4],
+        vertexs[1], vertexs[5], vertexs[4],
+        vertexs[4], vertexs[5], vertexs[6],
+        vertexs[5], vertexs[7], vertexs[6]
+    };
+
+    // VBO amb la normal de cada vèrtex
+
+    vec3 normals[6] = {
+        /* 0*/ vec3( 1.0, 0.0,  0.0),  /* 1*/ vec3( -1.0, 0.0, 0.0),
+        /* 2*/ vec3( 0.0, 1.0,  0.0),  /* 3*/ vec3( 0.0, -1.0, 0.0),
+        /* 4*/ vec3( 0.0, 0.0,  1.0),  /* 5*/ vec3( 0.0, 0.0, -1.0)
+    };
+    vec3 normcub[36] = {
+        normals[5], normals[5], normals[5],
+        normals[5], normals[5], normals[5],
+        normals[0], normals[0], normals[0],
+        normals[0], normals[0], normals[0],
+        normals[2], normals[2], normals[2],
+        normals[2], normals[2], normals[2],
+        normals[1], normals[1], normals[1],
+        normals[1], normals[1], normals[1],
+        normals[3], normals[3], normals[3],
+        normals[3], normals[3], normals[3],
+        normals[4], normals[4], normals[4],
+        normals[4], normals[4], normals[4]
+    };
+
+    // inicialitzem el material del cub
+    vec3 amb, diff, spec;
+    float shin;
+    amb = vec3(0.1,0.0,0.0);
+    diff = vec3(0.6,0.5,0.5);
+    spec = vec3(0.6,0.6,0.6);
+    shin = 100;
+
+    // Fem que aquest material afecti a tots els vèrtexs per igual
+    vec3 matambcub[36] = {
+        amb, amb, amb, amb, amb, amb,
+        amb, amb, amb, amb, amb, amb,
+        amb, amb, amb, amb, amb, amb,
+        amb, amb, amb, amb, amb, amb,
+        amb, amb, amb, amb, amb, amb,
+        amb, amb, amb, amb, amb, amb
+    };
+    float a=0.5;
+    vec3 diff1 = vec3(0.6,0.0,0.0);
+    vec3 matdiffcub[36] = {
+        diff, diff, diff1, diff, diff, diff,
+        diff, diff, diff1, diff, diff, diff,
+        diff*a, diff*a, diff1*a, diff*a, diff*a, diff1*a,
+        diff, diff, diff1, diff, diff, diff,
+        diff, diff, diff1, diff, diff, diff,
+        diff, diff, diff1, diff, diff, diff
+    };
+    vec3 matspeccub[36] = {
+        spec, spec, spec, spec, spec, spec,
+        spec, spec, spec, spec, spec, spec,
+        spec, spec, spec, spec, spec, spec,
+        spec, spec, spec, spec, spec, spec,
+        spec, spec, spec, spec, spec, spec,
+        spec, spec, spec, spec, spec, spec
+    };
+    float matshincub[36] = {
+        shin, shin, shin, shin, shin, shin,
+        shin, shin, shin, shin, shin, shin,
+        shin, shin, shin, shin, shin, shin,
+        shin, shin, shin, shin, shin, shin,
+        shin, shin, shin, shin, shin, shin,
+        shin, shin, shin, shin, shin, shin
+    };
+
+    // Creació del Vertex Array Object del cub
+    glGenVertexArrays(1, &VAO_Cub);
+    glBindVertexArray(VAO_Cub);
+
+    GLuint VBO_Cub[6];
+    glGenBuffers(6, VBO_Cub);
+    glBindBuffer(GL_ARRAY_BUFFER, VBO_Cub[0]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(poscub), poscub, GL_STATIC_DRAW);
+
+    // Activem l'atribut vertexLoc
+    glVertexAttribPointer(vertexLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray(vertexLoc);
+
+    glBindBuffer(GL_ARRAY_BUFFER, VBO_Cub[1]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(normcub), normcub, GL_STATIC_DRAW);
+
+    // Activem l'atribut normalLoc
+    glVertexAttribPointer(normalLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray(normalLoc);
+
+    // En lloc del color, ara passem tots els paràmetres dels materials
+    // Buffer de component ambient
+    glBindBuffer(GL_ARRAY_BUFFER, VBO_Cub[2]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(matambcub), matambcub, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(matambLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray(matambLoc);
+
+    // Buffer de component difusa
+    glBindBuffer(GL_ARRAY_BUFFER, VBO_Cub[3]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(matdiffcub), matdiffcub, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(matdiffLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray(matdiffLoc);
+
+    // Buffer de component especular
+    glBindBuffer(GL_ARRAY_BUFFER, VBO_Cub[4]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(matspeccub), matspeccub, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(matspecLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray(matspecLoc);
+
+    // Buffer de component shininness
+    glBindBuffer(GL_ARRAY_BUFFER, VBO_Cub[5]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(matshincub), matshincub, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(matshinLoc, 1, GL_FLOAT, GL_FALSE, 0, 0);
+    glEnableVertexAttribArray(matshinLoc);
+
+    glBindVertexArray(0);
+}
+void MyGLWidget::creaBuffersModels (){
+
+    //Carreguem models
+    models[MORTY].load("../Modelos_obj/Morty.obj");
+    models[GHOST].load("../Modelos_obj/Fantasma.obj");
+    models[COIN].load("../Modelos_obj/Coin.obj");
+    models[TOWER].load("../Modelos_obj/tower.obj");
+
+    glGenVertexArrays(4, VAO_models);
+
+    //VAOs i VBOs models
+
+    for (int i = 0; i < 4; i++)
+    {
+        // Calculem la capsa contenidora del model
+        calculaCapsaModel (models[i], escalaModels[i], alcadaDesitjada[i], centreBaseModels[i], midesFinalsModels[i]);
+
+        glBindVertexArray(VAO_models[i]);
+
+        GLuint VBO[4];
+        glGenBuffers(4, VBO);
+
+        // vertex
+        glBindBuffer(GL_ARRAY_BUFFER, VBO[0]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_vertices(), GL_STATIC_DRAW);
+        glVertexAttribPointer(vertexLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(vertexLoc);
+
+        // color
+        glBindBuffer(GL_ARRAY_BUFFER, VBO[1]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_matdiff(), GL_STATIC_DRAW);
+        glVertexAttribPointer(colorLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(colorLoc);
+
+        // normals
+        glBindBuffer(GL_ARRAY_BUFFER, VBO[2]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_normals(), GL_STATIC_DRAW);
+        glVertexAttribPointer(normalLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(normalLoc);
+
+        // shininess
+        glBindBuffer(GL_ARRAY_BUFFER, VBO[3]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_matshin(), GL_STATIC_DRAW);
+        glVertexAttribPointer(matshinLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(matshinLoc);
+    }
+
+    glBindVertexArray (0);
+}
+void MyGLWidget::transformMorty (){
+
+    glBindVertexArray (VAO_models[MORTY]);
+
+    //Matriu identitat
+    mat4 TG(1.0f);
+
+    // 3. Traslladem el model
+    TG = translate(TG, posMorty);
+
+    // 2.5 Abans de traslladar el model, implementem el input de rotació
+    TG = rotate(TG, radians(angleMorty), vec3(0.0f, 1.0f, 0.0f));
+
+    // 2. L'escalem per que tingui mida desitjada
+    TG = scale(TG, vec3(escalaModels[MORTY]));
+
+    // 1. Posem el centre de la base del model a (0,0,0)
+    TG = translate(TG, -centreBaseModels[MORTY]);
+
+    glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
+    glDrawArrays(GL_TRIANGLES, 0, models[MORTY].faces().size()*3);
+}
+void MyGLWidget::transformGhost(){
+
+    glBindVertexArray (VAO_models[GHOST]);
+
+    //Matriu identitat
+    mat4 TG(1.0f);
+
+    // 3. Traslladem el model
+    TG = translate(TG, posFantasma);
+
+    // 2.5 Abans de traslladar el model, implementem el input de rotació
+    TG = rotate(TG, radians(angleFantasma), vec3(0.0f, 1.0f, 0.0f));
+
+    // 2. L'escalem per que tingui mida desitjada
+    TG = scale(TG, vec3(escalaModels[GHOST]));
+
+    // 1. Posem el centre de la base del model a (0,0,0)
+    TG = translate(TG, -centreBaseModels[GHOST]);
+
+    glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
+    glDrawArrays(GL_TRIANGLES, 0, models[GHOST].faces().size()*3);
+
+}
+void MyGLWidget::transformCoin(int fila, int columna){
+
+    glBindVertexArray (VAO_models[COIN]);
+
+    //Matriu identitat
+    mat4 TG(1.0f);
+
+    // 3. Traslladem el model columna posicions en x y fila posicions en z
+    TG = translate(TG, vec3((float)columna, alturaTerra, (float)fila));
+
+    // 2.5 Abans de traslladar el model, implementem el input de rotació
+     TG = rotate(TG, float(radians(angleCoins)),vec3(0.0f, 1.0f, 0.0f));
+
+    // 2. L'escalem per que tingui mida desitjada
+    TG = scale(TG, vec3(escalaModels[COIN]));
+
+    // 1. Posem el centre de la base del model a (0,0,0)
+    TG = translate(TG, -centreBaseModels[COIN]);
+
+    glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
+    glDrawArrays(GL_TRIANGLES, 0, models[COIN].faces().size()*3);
+
+}
+void MyGLWidget::transformTower(int fila, int columna){
+
+    glBindVertexArray (VAO_models[TOWER]);
+
+    //Matriu identitat
+    mat4 TG(1.0f);
+
+    // 4. Traslladem el model columna posicions en x y fila posicions en z
+    TG = translate(TG, vec3((float)columna, alturaTerra, (float)fila));
+
+    // 3. Rotem el model segons la seva posicó al laberint
+    switch(fila){
+        case 0:
+            TG = translate(TG, vec3(0.0f, 0.0f, centreBaseModels[TOWER].z));
+            break;
+        case 19:
+            TG = translate(TG, vec3(0.0f, 0.0f, -centreBaseModels[TOWER].z));
+            TG = rotate(TG, radians(180.0f), vec3(0.0f, 1.0f, 0.0));
+            break;
+    }
+
+    switch(columna){
+        case 0:
+            TG = translate(TG, vec3(centreBaseModels[TOWER].x, 0.0f, 0.0f));
+            TG = rotate(TG, radians(90.0f), vec3(0.0f, 1.0f, 0.0));
+            break;
+        case 9:
+            TG = translate(TG, vec3(-centreBaseModels[TOWER].x, 0.0f, 0.0f));
+            TG = rotate(TG, radians(-90.0f), vec3(0.0f, 1.0f, 0.0));
+            break;
+    }
+
+    // 2. L'escalem per que tingui mida desitjada
+    TG = scale(TG, vec3(escalaModels[TOWER]));
+
+    // 1. Posem el centre de la base del model a (0,0,0)
+    TG = translate(TG, -centreBaseModels[TOWER]);
+
+    glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
+    glDrawArrays(GL_TRIANGLES, 0, models[TOWER].faces().size()*3);
+
+}
+
+void MyGLWidget::creaTerra(int fila, int columna){
+    glBindVertexArray (VAO_Cub);
+    mat4 TG = mat4(1.0f);
+
+    // 3. Trasllade el bloc de terra on indica la matriu
+    TG = translate(TG, vec3((float)columna, 0.0f,(float)fila));
+
+    // 2. Ajustem l'alçada del cub a 0.1
+    TG = scale(TG, vec3(1.0f, alturaTerra, 1.0f));
+
+    // 1. Centrem la base del cub
+    TG = translate(TG, vec3(-0.5f, 0.0f, -0.5f));
+
+    glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
+    glDrawArrays(GL_TRIANGLES, 0, 36);
+
+}
+void MyGLWidget::creaParets(int fila, int columna){
+    glBindVertexArray (VAO_Cub);
+    mat4 TG = mat4(1.0f);
+
+    // 2. Traslladem el bloc paret on indica la matriu
+    TG = translate(TG, vec3((float)columna, alturaTerra, (float)fila));
+
+    // 1. Centrem la base del cub
+    TG = translate(TG, vec3(-0.5f, 0.0f, -0.5f));
+
+    glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
+    glDrawArrays(GL_TRIANGLES, 0, 36);
+
+}
+
+void MyGLWidget::pintaLaberint(){
+
+    //Terra
+    for (int i = 0; i<MATRIU_FILES; i++){
+        for (int j = 0; j<MATRIU_COLUMNES; j++){
+            //Posem bloc de terra
+            creaTerra(i, j);
+
+            //Guardem la casella per veure que haurem de posar a continuació
+            int cella = laberint[i][j];
+
+            switch(cella){
+
+            case 1: //paret
+                creaParets(i, j);
+                break;
+            case 2: //personatge
+                if (!iniMorty) {
+                    posMorty = vec3(j, alturaTerra, i);
+                    iniMorty = true;
+                }
+                transformMorty();
+                break;
+            case 3: //fantasma
+                if (!iniFantasma) {
+                    posFantasma = vec3(j, alturaTerra, i);
+                    iniFantasma = true;
+                }
+                transformGhost();
+                break;
+            case 4: //sortida
+                transformTower(i,j);
+                break;
+            case 5: //moneda
+                transformCoin(i,j);
+                break;
+            }
+        }
+    }
+}
+
+void MyGLWidget::transformProjection ()
+{
+    //Matriu identitat
+    mat4 PM(1.0f);
+
+    if (primeraPersona) {
+        PM = perspective(radians(90.0f), ra, 0.25f, zfar); // En mode Primera Persona volem que el seu znear sigui 0.25.
+    }
+    else if (!isMiniCam){
+        PM = perspective(fov, ra, znear, zfar);
+    }else{
+        float top = (float)(MATRIU_COLUMNES +1)/2;
+        float right = (float)(MATRIU_FILES +1)/2;
+        PM = ortho(-right, right, -top, top, znear, zfar);
+    }
+
+    glUniformMatrix4fv (PMLoc, 1, GL_FALSE, &PM[0][0]);
+}
+
+void MyGLWidget::transformView ()
+{
+    // Matriu identitar
+    mat4 VM(1.0f);
+
+    if (primeraPersona) {
+        vec3 obs_nou = vec3(posMorty.x, alcadaDesitjada[MORTY], posMorty.z);
+        vec3 vrp_nou = obs_nou + vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty)));
+        vec3 up_nou = vec3(0, 1, 0);
+        VM = lookAt(obs_nou, vrp_nou, up_nou);
+    }
+    else if (!isMiniCam){
+        VM = translate(VM, vec3(0.0f, 0.0f, -diametre));
+        VM = rotate(VM, radians(theta), vec3(1.0f, 0.0f, 0.0f));
+        VM = rotate(VM, radians(-psy), vec3(0.0f, 1.0f, 0.0f));
+        VM = translate(VM, vec3(-centreEscena));
+    }else{
+        VM = lookAt(obs, vrp, vec3(-1.0, 0.0, 0.0));
+    }
+    glUniformMatrix4fv (VMLoc, 1, GL_FALSE, &VM[0][0]);
+}
+
+void MyGLWidget::mousePressEvent (QMouseEvent *event)
+{
+    x = event->x();
+    y= event->y();
+
+    if (event->button() & Qt::LeftButton &&
+        ! (event->modifiers() & (Qt::ShiftModifier|Qt::AltModifier|Qt::ControlModifier)))
+    {
+        currentAction = CAMMOVE;
+    }
+
+    if (event->button() & Qt::RightButton &&
+        ! (event->modifiers() & (Qt::ShiftModifier|Qt::AltModifier|Qt::ControlModifier)))
+    {
+        currentAction = ZOOM;
+    }
+}
+
+void MyGLWidget::mouseReleaseEvent(QMouseEvent *)
+{
+    currentAction = NONE;
+}
+
+void MyGLWidget::keyPressEvent(QKeyEvent *event)
+{
+    makeCurrent();
+
+    dirMorty = normalize(dirMorty);
+
+    switch (event->key()) {
+        case Qt::Key_C: // canviar de càmera
+            primeraPersona = !primeraPersona;
+            transformProjection();
+            transformView();
+            break;
+        case Qt::Key_Plus:
+            modifier -= radians(5.0f);
+            transformProjection();
+            break;
+        case Qt::Key_Minus:
+            modifier += radians(5.0f);
+            transformProjection();
+            break;
+        case Qt::Key_Left:
+            angleMorty += 90;
+            dirMorty = vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty))); //DUBTE: no entenc ben be els càlcus de direcció
+            mouFantasma();
+            transformView();
+            break;
+        case Qt::Key_Right:
+            angleMorty -= 90;
+            dirMorty = vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty)));
+            mouFantasma();
+            transformView();
+            break;
+        case Qt::Key_Up:
+            mouMorty(dirMorty, false);
+            mouFantasma();
+            transformView();
+            break;
+        case Qt::Key_Down:
+            mouMorty(dirMorty, true);
+            mouFantasma();
+            transformView();
+            break;
+
+    }
+    update();
+}
+
+void MyGLWidget::mouseMoveEvent(QMouseEvent *event){
+    makeCurrent();
+
+    float speedMod = 0.2f;
+
+    if((currentAction == CAMMOVE) && !primeraPersona){
+        psy += (event->x() - x) * speedMod;
+        theta -= (event->y() - y) * speedMod;
+    }
+
+    if((currentAction == ZOOM) &&!primeraPersona){
+        modifier += radians((float)((event->y() - y) * speedMod));
+    }
+
+    x = event->x();
+    y = event->y();
+
+
+    update();
+}
+
+void MyGLWidget::atura(){
+    gir = false;
+    timerCoins.stop();
+}
+void MyGLWidget::engega(){
+    gir = true;
+    timerCoins.start(80);
+}
+
+void MyGLWidget::rotarCoins(){
+    if (gir) {
+        makeCurrent();
+        angleCoins += 20;
+        update();
+    }
+}
+
+void MyGLWidget::mouMorty(vec3 dirMorty, bool isKeyDown){
+    vec3 newPosMorty;
+    if(!isKeyDown){
+        newPosMorty.x = posMorty.x + (int)dirMorty.x;
+        newPosMorty.y = posMorty.y;
+        newPosMorty.z = posMorty.z + (int)dirMorty.z;
+    }else{
+        newPosMorty.x = posMorty.x + ((int)dirMorty.x * -1);
+        newPosMorty.y = posMorty.y;
+        newPosMorty.z = posMorty.z + ((int)dirMorty.z * -1);
+    }
+
+    if((newPosMorty.x >= 0) && (newPosMorty.x <= MATRIU_COLUMNES) && (newPosMorty.z >=0) && (newPosMorty.z <= MATRIU_FILES) &&
+        (laberint[(int)newPosMorty.z][(int)newPosMorty.x] != 1)){
+        posMorty = newPosMorty;
+    }
+
+    if(laberint[(int)newPosMorty.z][(int)newPosMorty.x] == 5){
+        laberint[(int)newPosMorty.z][(int)newPosMorty.x] = 0;
+        comptadorCoins++;
+    }
+}
+
+void MyGLWidget::mouFantasma(){
+
+    std::random_device rd3;
+    std::uniform_int_distribution<int> randomAngle(0,2);
+
+    int i = randomAngle(rd3);
+    vec3 anglesFantasma = {180.0f, 90.0f, -90.0f};
+    vec3 newPosFantasma;
+
+    newPosFantasma.x = posFantasma.x + (int)dirFantasma.x;
+    newPosFantasma.y = posFantasma.y;
+    newPosFantasma.z = posFantasma.z + (int)dirFantasma.z;
+
+    if((newPosFantasma.x >= 0) && (newPosFantasma.x <= MATRIU_COLUMNES) && (newPosFantasma.z >=0) && (newPosFantasma.z <= MATRIU_FILES) &&
+        (laberint[(int)newPosFantasma.z][(int)newPosFantasma.x] != 1)){
+        posFantasma = newPosFantasma;
+    }else if((newPosFantasma.x >= 0) && (newPosFantasma.x <= MATRIU_COLUMNES) && (newPosFantasma.z >=0) && (newPosFantasma.z <= MATRIU_FILES) &&
+        (laberint[(int)newPosFantasma.z][(int)newPosFantasma.x] == 1)){
+        angleFantasma = anglesFantasma[i];
+        dirFantasma = vec3(sin(radians(angleFantasma)), 0.0f, cos(radians(angleFantasma)));
+        dirFantasma = normalize(dirFantasma);
+    }
+}

@@ -1,0 +1,196 @@
+// MyGLWidget.h
+#include <QMouseEvent>
+#include <QTimer>
+#include "BL2GLWidget.h"
+#include "../Clase_Model/model.h"
+
+using namespace glm;
+
+class MyGLWidget : public BL2GLWidget {
+    Q_OBJECT
+
+    public:
+        MyGLWidget(QWidget *parent=0);
+        ~MyGLWidget();
+
+    protected:
+        // initializeGL - Aqui incluim les inicialitzacions del contexte grafic.
+        void initializeGL( )  override;
+        // paintGL - Mètode cridat cada cop que cal refrescar la finestra.
+        // Tot el que es dibuixa es dibuixa aqui.
+        void paintGL( ) override;
+        // carreguem els shaders, els compilem i els linkem
+        void carregaShaders () override;
+        // controlem la mida del viewport
+        void resizeGL(int w, int h) override;
+
+    public slots:
+        void rotarCoins();
+        void startGame();
+
+        // Métodes relatius al gir de les monedes
+        void atura();
+        void engega();
+
+    signals:
+        void coinsChanged(int recollides, int total);
+        void gameWon();
+        void gameOver();
+
+    private:
+
+        // Inicialització VBA i VBO cub
+        void creaBuffersCub ();
+        // Inicialització VBAs i VBOs models
+        void creaBuffersModels();
+
+        // TGs models
+        void transformMorty();
+        void transformGhost();
+        void transformCoin(int fila, int columna);
+        void transformTower(int fila, int columna);
+
+        // VM i PM transforms
+        void transformView ();
+        void transformProjection ();
+
+        // Funció que agafa el model del cub i el modifica en alçada per  anar creant el terra
+        // allà on marca la inicialització del laberint
+        void creaTerra(int fila, int columna);
+
+        // Fem el mateix amb les parets
+        void creaParets(int fila, int columna);
+
+        // Funció que pinta el terra i les parets del laberint alhora
+        void pintaLaberint();
+
+        // Calcula la capsa contenidora d'un Model p
+        // retornant el centre de la seva base a CentreBase, i el factor
+        // d'escala necessari per a que la seva alçada sigui alcadaDesitjada.
+        void calculaCapsaModel (Model &p, float &escala, float alcadaDesitjada, vec3 &CentreBase, vec3 &midesFinalsModels);
+
+        // Calcula la capsa contenidora del laberint, retornant el centre a Centre i els màxims i minims del laberint a limits
+        void calculaCapsaLaberint(vec3 &Centre, vec3 *limits);
+
+        // Calcula el centre i radi de l'escena, retornant el centre a Centre i el radi a radiEscena
+        void calculaCentreEscena(vec3 &Centre, float &radiEscena);
+
+        // Inicialitza l'escena
+        void iniEscena ();
+        // Inicialitza la camera general
+        void iniCamera ();
+        // Inicialitza el minimapa
+        void iniSmallCamera();
+        // Inicialitza la matriu del laberint
+        void iniLaberint ();
+
+        // API events
+        void keyPressEvent (QKeyEvent *event) override;
+        void mousePressEvent (QMouseEvent *event) override;
+        void mouseReleaseEvent(QMouseEvent *) override;
+        void mouseMoveEvent (QMouseEvent *event) override;
+
+        //Controlador de moviment del jugador. Actualitza el comptadorintern de monedes si passa per sobre d'una.
+        void mouMorty(vec3 dirMorty, bool isKeyDown);
+
+        //Controlador de moviment del fantasma
+        void mouFantasma();
+
+        // aquest enum és per fer més llegible el cpp
+        typedef enum { MORTY = 0, GHOST = 1, COIN = 2, TOWER = 3} ModelType;
+        // estat de la partida
+        typedef enum { NOT_STARTED = 0, PLAYING = 1, WON = 2, LOST = 3 } GameState;
+        GameState gameState = NOT_STARTED;
+        static const int TOTAL_COINS = 10;
+
+        // VAOs
+        GLuint VAO_models[4];
+        GLuint VAO_Cub;
+
+        // AttrLocs
+        GLuint normalLoc, matambLoc, matdiffLoc, matspecLoc, matshinLoc;
+
+        // ULocs
+        GLuint VMLoc, PMLoc;
+
+        // Models
+        Model models[4];
+
+        // Arrays per operar amb els models
+        vec3 centreBaseModels[4];
+        vec3 midesFinalsModels[4];
+        float escalaModels[4]; // -> Conté els factors d'escala necessaris per obtenir les mides desitjades dels models
+        float alcadaDesitjada[4] = {1.5f, 0.65f, 0.5f, 6.0f}; // -> Conté les mides dels models que ens demana l'enunciat
+
+        // Laberint
+        static const int MATRIU_FILES = 20;
+        static const int MATRIU_COLUMNES = 10;
+        int laberint[MATRIU_FILES][MATRIU_COLUMNES] = {
+            1,1,1,1,1,1,1,1,1,1,
+            1,0,0,0,1,0,0,0,1,1,
+            1,0,1,0,0,0,0,0,1,1,
+            4,0,1,1,0,1,0,0,1,1,
+            1,1,1,1,1,0,0,1,1,1,
+            1,1,0,0,0,0,1,1,0,1,
+            1,1,0,1,0,1,1,1,0,1,
+            1,1,0,1,0,0,1,0,0,1,
+            1,0,0,1,1,0,1,0,1,1,
+            1,1,0,0,0,0,0,2,0,1,
+            1,0,0,0,0,1,0,0,0,1,
+            1,0,0,1,0,1,1,1,0,1,
+            1,0,0,1,3,0,0,0,0,1,
+            1,0,1,1,1,1,1,1,1,1,
+            1,0,1,0,0,0,0,0,0,1,
+            1,0,1,0,1,1,1,0,0,1,
+            1,0,0,0,1,0,0,0,1,1,
+            1,0,1,0,0,0,1,1,0,4,
+            1,0,1,0,0,0,0,0,0,1,
+            1,1,1,1,1,1,1,1,1,1
+        };
+
+        float alturaInicialLaberint = 1.1f; // -> Això ho deixem harcoded perque l'alçada del terra + les parets és fixa
+        float alturaTerra = 0.1f; // Íbid amb alturaInicialLaberint
+        int comptadorCoins;
+        vec3 limits[2];
+        vec3 centreBaseLaberint;
+
+        // Array per guardar les TGs inicials dels models
+        mat4 TGbase[4];
+
+        // Càmera
+        float fov, ra, znear, zfar, diametre, alpha_zoom, alpha_v;
+        bool primeraPersona = false;
+        bool isMiniCam = false;
+        vec3 obs, vrp, up;
+
+        // Escena
+        float radiEscena;
+        vec3 centreEscena;
+
+        // Mouse move
+        typedef enum { NONE = 0, CAMMOVE = 1, ZOOM = 2} Action;
+        Action currentAction;
+        int x, y;
+        float psy, theta;
+
+        // Morty
+        float angleMorty;
+        bool iniMorty = false;
+        vec3 posMorty, dirMorty;
+
+        // Gir monedes
+        QTimer timerCoins;
+        bool gir = true;
+        float angleCoins;
+
+        //Fantasma
+        float angleFantasma;
+        bool iniFantasma = false;
+        vec3 posFantasma, dirFantasma;
+
+        float fovMin = radians(10.0f);
+        float fovMax = radians(150.0f);
+
+        float modifier;
+
+};
