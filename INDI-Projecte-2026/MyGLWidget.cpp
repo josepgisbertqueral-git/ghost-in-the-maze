@@ -25,6 +25,7 @@ void MyGLWidget::initializeGL ( ){
     creaBuffersCub();
     creaBuffersModels();
     iniLaberint();
+    generaMonedes();
     iniEscena();
 }
 
@@ -83,6 +84,33 @@ void MyGLWidget::iniEscena(){
     calculaCentreEscena(centreEscena, radiEscena);
 }
 
+void MyGLWidget::startGame(){
+    makeCurrent();
+
+    // Reset complet de l'escena
+    netejaMonedes();
+    generaMonedes();
+    iniEscena();
+
+    // Reposicionem Morty i el fantasma a les seves caselles inicials del laberint
+    // (els valors 2 = inici Morty, 3 = inici fantasma)
+    for(int i = 0; i < MATRIU_FILES; i++){
+        for(int j = 0; j < MATRIU_COLUMNES; j++){
+            if(laberint[i][j] == 2) posMorty   = vec3(j, alturaTerra, i);
+            if(laberint[i][j] == 3) posFantasma = vec3(j, alturaTerra, i);
+        }
+    }
+
+    gameState = PLAYING;
+
+    // Avisem la UI: 0 monedes recollides de TOTAL_COINS
+    emit coinsChanged(0, TOTAL_COINS);
+
+    transformView();
+    transformProjection();
+    update();
+}
+
 void MyGLWidget::iniCamera()
 {
     diametre = 2 * radiEscena;
@@ -134,22 +162,30 @@ void MyGLWidget::iniSmallCamera(){
 }
 
 void MyGLWidget::iniLaberint(){
-
+    // El timer del gir de monedes només es connecta UN cop (aquí, des de initializeGL)
     connect(&timerCoins,SIGNAL(timeout()),this,SLOT(rotarCoins()));
     timerCoins.start(80);
     srand (time(NULL));
+}
 
+void MyGLWidget::netejaMonedes(){
+    // Torna a terra qualsevol casella que hagi quedat amb moneda (valor 5)
+    for(int i = 0; i < MATRIU_FILES; i++)
+        for(int j = 0; j < MATRIU_COLUMNES; j++)
+            if(laberint[i][j] == 5)
+                laberint[i][j] = 0;
+}
+
+void MyGLWidget::generaMonedes(){
     int coinCount = 0;
 
-    // Randomitzador per les monedes
     std::random_device rd2;
     std::uniform_int_distribution<int> randomFila(1,18);
 
     std::random_device rd;
     std::uniform_int_distribution<int> randomColumna(1,8);
 
-    while(coinCount < 10){
-
+    while(coinCount < TOTAL_COINS){
         int i = randomFila(rd2);
         int j = randomColumna(rd);
 
@@ -158,7 +194,6 @@ void MyGLWidget::iniLaberint(){
             coinCount++;
         }
     }
-
 }
 
 void MyGLWidget::resizeGL(int w, int h){
@@ -754,6 +789,9 @@ void MyGLWidget::keyPressEvent(QKeyEvent *event)
 {
     makeCurrent();
 
+    // Ignorem les tecles si no s'està jugant
+    if (gameState != PLAYING) return;
+
     dirMorty = normalize(dirMorty);
 
     switch (event->key()) {
@@ -792,8 +830,13 @@ void MyGLWidget::keyPressEvent(QKeyEvent *event)
             mouFantasma();
             transformView();
             break;
-
     }
+
+    if(gameState == PLAYING && (int)posMorty.x == (int)posFantasma.x && (int)posMorty.z == (int)posFantasma.z){
+        gameState = LOST;
+        emit gameOver();
+    }
+
     update();
 }
 
@@ -850,11 +893,21 @@ void MyGLWidget::mouMorty(vec3 dirMorty, bool isKeyDown){
     if((newPosMorty.x >= 0) && (newPosMorty.x <= MATRIU_COLUMNES) && (newPosMorty.z >=0) && (newPosMorty.z <= MATRIU_FILES) &&
         (laberint[(int)newPosMorty.z][(int)newPosMorty.x] != 1)){
         posMorty = newPosMorty;
-    }
 
-    if(laberint[(int)newPosMorty.z][(int)newPosMorty.x] == 5){
-        laberint[(int)newPosMorty.z][(int)newPosMorty.x] = 0;
-        comptadorCoins++;
+        int casella = laberint[(int)posMorty.z][(int)posMorty.x];
+
+        // Recollir moneda
+        if(casella == 5){
+            laberint[(int)posMorty.z][(int)posMorty.x] = 0;
+            comptadorCoins++;
+            emit coinsChanged(comptadorCoins, TOTAL_COINS);   // avisem la UI
+        }
+
+        // Victòria: ha arribat a una sortida (4) amb totes les monedes
+        if(casella == 4 && comptadorCoins == TOTAL_COINS){
+            gameState = WON;
+            emit gameWon();
+        }
     }
 }
 

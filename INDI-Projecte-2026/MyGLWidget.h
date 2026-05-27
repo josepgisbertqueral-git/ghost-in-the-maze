@@ -84,6 +84,11 @@ class MyGLWidget : public BL2GLWidget {
         // Inicialitza la matriu del laberint
         void iniLaberint ();
 
+        // Genera 10 monedes en caselles de terra (separat de iniLaberint)
+        void generaMonedes();
+        // Neteja les monedes que quedin al laberint (les torna a terra)
+        void netejaMonedes();
+
         // API events
         void keyPressEvent (QKeyEvent *event) override;
         void mousePressEvent (QMouseEvent *event) override;
