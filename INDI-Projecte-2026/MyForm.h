@@ -7,12 +7,6 @@ class MyForm : public QWidget
 public:
     MyForm (QWidget *parent=0);
 
-private slots:
-    // Reben els signals de MyGLWidget
-    void actualitzaCoins(int recollides, int total);
-    void mostraVictoria();
-    void mostraGameOver();
-
 private:
     Ui::MyForm ui;
 };

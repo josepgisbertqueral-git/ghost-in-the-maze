@@ -117,6 +117,7 @@ class MyGLWidget : public BL2GLWidget {
 
         // ULocs
         GLuint VMLoc, PMLoc;
+        GLuint posLlumLoc, colLlumLoc, llumAmbientLoc;
 
         // Models
         Model models[4];

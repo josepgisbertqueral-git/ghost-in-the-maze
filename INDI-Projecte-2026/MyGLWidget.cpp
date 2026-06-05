@@ -27,6 +27,14 @@ void MyGLWidget::initializeGL ( ){
     iniLaberint();
     generaMonedes();
     iniEscena();
+
+    glUseProgram(program->programId());
+    glUniform3f(posLlumLoc,     0.0f,  10.0f,  0.0f);
+    glUniform3f(colLlumLoc,     1.0f,  1.0f,  1.0f);
+    glUniform3f(llumAmbientLoc, 0.2f,  0.2f,  0.2f);
+
+    startGame();
+
 }
 
 void MyGLWidget::paintGL(){
@@ -341,6 +349,10 @@ void MyGLWidget::carregaShaders(){
     // Obtenim identificador dels uniforms
     PMLoc = glGetUniformLocation(program->programId(), "PM");
     VMLoc = glGetUniformLocation(program->programId(), "VM");
+
+    posLlumLoc     = glGetUniformLocation(program->programId(), "posLlum");
+    colLlumLoc     = glGetUniformLocation(program->programId(), "colLlum");
+    llumAmbientLoc = glGetUniformLocation(program->programId(), "llumAmbient");
 
 
 }
