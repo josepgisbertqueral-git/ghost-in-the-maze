@@ -503,10 +503,10 @@ void MyGLWidget::creaBuffersCub (){
 void MyGLWidget::creaBuffersModels (){
 
     //Carreguem models
-    models[MORTY].load("../Modelos_obj/Morty.obj");
-    models[GHOST].load("../Modelos_obj/Fantasma.obj");
-    models[COIN].load("../Modelos_obj/Coin.obj");
-    models[TOWER].load("../Modelos_obj/tower.obj");
+    models[MORTY].load(PROJECT_DIR "/../Modelos_obj/Morty.obj");
+    models[GHOST].load(PROJECT_DIR "/../Modelos_obj/Fantasma.obj");
+    models[COIN].load(PROJECT_DIR "/../Modelos_obj/Coin.obj");
+    models[TOWER].load(PROJECT_DIR "/../Modelos_obj/tower.obj");
 
     glGenVertexArrays(4, VAO_models);
 

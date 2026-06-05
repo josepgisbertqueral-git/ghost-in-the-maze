@@ -4,7 +4,8 @@ QT += core gui widgets opengl
 CONFIG += c++17
 
 # --- GLM ---
-INCLUDEPATH += /usr/include
+macx: INCLUDEPATH += /opt/homebrew/include /usr/local/include
+else: INCLUDEPATH += /dades/est/e9639924/q4/indi/altres/glm-master
 
 # --- Classe Model (carregador d'OBJ de la UPC), un nivell per sobre ---
 INCLUDEPATH += $$PWD/../Clase_Model
