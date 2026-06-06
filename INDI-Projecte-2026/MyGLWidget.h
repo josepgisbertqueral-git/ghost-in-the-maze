@@ -75,6 +75,9 @@ class MyGLWidget : public BL2GLWidget {
         // Calcula el centre i radi de l'escena, retornant el centre a Centre i el radi a radiEscena
         void calculaCentreEscena(vec3 &Centre, float &radiEscena);
 
+        // Recalcula la posició del sol en món segons angleSol
+        void actualitzaPosicioSol();
+
         // Inicialitza l'escena
         void iniEscena ();
         // Inicialitza la camera general
@@ -172,6 +175,11 @@ class MyGLWidget : public BL2GLWidget {
         // Escena
         float radiEscena;
         vec3 centreEscena;
+        float angleSol = 90.0f;   // Angle d'elevació del sol en graus (0 = equador est, 90 = zenit, 180 = equador oest)
+
+        vec3 posLlumMon;   // Posició de la llum en coordenades de món (Increment 5)
+        vec3 colLlumVal;   // Color del focus principal
+        vec3 llumAmbVal;   // Llum ambient
 
         // Mouse move
         typedef enum { NONE = 0, CAMMOVE = 1, ZOOM = 2} Action;

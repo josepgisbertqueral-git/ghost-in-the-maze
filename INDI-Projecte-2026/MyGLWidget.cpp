@@ -29,9 +29,6 @@ void MyGLWidget::initializeGL ( ){
     iniEscena();
 
     glUseProgram(program->programId());
-    glUniform3f(posLlumLoc,     0.0f,  10.0f,  0.0f);
-    glUniform3f(colLlumLoc,     1.0f,  1.0f,  1.0f);
-    glUniform3f(llumAmbientLoc, 0.2f,  0.2f,  0.2f);
 
     startGame();
 
@@ -90,6 +87,11 @@ void MyGLWidget::iniEscena(){
     calculaCapsaLaberint(centreBaseLaberint, limits);
     centreEscena = centreBaseLaberint;
     calculaCentreEscena(centreEscena, radiEscena);
+
+    // Posició de la llum en MÓN, sobre el centre de l'escena
+    actualitzaPosicioSol();
+    colLlumVal = vec3(1.0f, 1.0f, 1.0f);   // blanca
+    llumAmbVal = vec3(0.1f, 0.1f, 0.1f);   // ambient suau
 }
 
 void MyGLWidget::startGame(){
@@ -331,6 +333,11 @@ void MyGLWidget::calculaCentreEscena(vec3 &Centre, float &radiEscena){
     radiEscena = sqrt(pow(limits[1].x - limits[0].x, 2) + pow(limits[1].y - limits[0].y, 2) + pow(limits[1].z - limits[0].z, 2)) / 2.0f;
 }
 
+void MyGLWidget::actualitzaPosicioSol() {
+    float rad = radians(angleSol);
+    posLlumMon = centreEscena + radiEscena * vec3(cos(rad), sin(rad), 0.0f);
+}
+
 void MyGLWidget::carregaShaders(){
 
     BL2GLWidget::carregaShaders();
@@ -519,8 +526,8 @@ void MyGLWidget::creaBuffersModels (){
 
         glBindVertexArray(VAO_models[i]);
 
-        GLuint VBO[4];
-        glGenBuffers(4, VBO);
+        GLuint VBO[7];
+        glGenBuffers(7, VBO);
 
         // vertex
         glBindBuffer(GL_ARRAY_BUFFER, VBO[0]);
@@ -528,7 +535,7 @@ void MyGLWidget::creaBuffersModels (){
         glVertexAttribPointer(vertexLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
         glEnableVertexAttribArray(vertexLoc);
 
-        // color
+        // color (usem la difusa també com a color base, com fèieu abans)
         glBindBuffer(GL_ARRAY_BUFFER, VBO[1]);
         glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_matdiff(), GL_STATIC_DRAW);
         glVertexAttribPointer(colorLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
@@ -540,10 +547,28 @@ void MyGLWidget::creaBuffersModels (){
         glVertexAttribPointer(normalLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
         glEnableVertexAttribArray(normalLoc);
 
-        // shininess
+        // material ambient
         glBindBuffer(GL_ARRAY_BUFFER, VBO[3]);
-        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_matshin(), GL_STATIC_DRAW);
-        glVertexAttribPointer(matshinLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_matamb(), GL_STATIC_DRAW);
+        glVertexAttribPointer(matambLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(matambLoc);
+
+        // material difusa
+        glBindBuffer(GL_ARRAY_BUFFER, VBO[4]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_matdiff(), GL_STATIC_DRAW);
+        glVertexAttribPointer(matdiffLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(matdiffLoc);
+
+        // material especular
+        glBindBuffer(GL_ARRAY_BUFFER, VBO[5]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3*3, models[i].VBO_matspec(), GL_STATIC_DRAW);
+        glVertexAttribPointer(matspecLoc, 3, GL_FLOAT, GL_FALSE, 0, 0);
+        glEnableVertexAttribArray(matspecLoc);
+
+        // shininess (1 sol float per vèrtex, mida = faces*3 floats, attribute de 1 component)
+        glBindBuffer(GL_ARRAY_BUFFER, VBO[6]);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat)*models[i].faces().size()*3, models[i].VBO_matshin(), GL_STATIC_DRAW);
+        glVertexAttribPointer(matshinLoc, 1, GL_FLOAT, GL_FALSE, 0, 0);
         glEnableVertexAttribArray(matshinLoc);
     }
 
@@ -677,6 +702,7 @@ void MyGLWidget::creaTerra(int fila, int columna){
     glDrawArrays(GL_TRIANGLES, 0, 36);
 
 }
+
 void MyGLWidget::creaParets(int fila, int columna){
     glBindVertexArray (VAO_Cub);
     mat4 TG = mat4(1.0f);
@@ -738,15 +764,16 @@ void MyGLWidget::transformProjection ()
     //Matriu identitat
     mat4 PM(1.0f);
 
-    if (primeraPersona) {
-        PM = perspective(radians(90.0f), ra, 0.25f, zfar); // En mode Primera Persona volem que el seu znear sigui 0.25.
-    }
-    else if (!isMiniCam){
-        PM = perspective(fov, ra, znear, zfar);
-    }else{
+    if (isMiniCam) {
         float top = (float)(MATRIU_COLUMNES +1)/2;
         float right = (float)(MATRIU_FILES +1)/2;
         PM = ortho(-right, right, -top, top, znear, zfar);
+    }
+    else if (primeraPersona) {
+        PM = perspective(radians(90.0f), ra, 0.25f, zfar);
+    }
+    else {
+        PM = perspective(fov, ra, znear, zfar);
     }
 
     glUniformMatrix4fv (PMLoc, 1, GL_FALSE, &PM[0][0]);
@@ -754,24 +781,34 @@ void MyGLWidget::transformProjection ()
 
 void MyGLWidget::transformView ()
 {
-    // Matriu identitar
+    // Matriu identitat
     mat4 VM(1.0f);
 
-    if (primeraPersona) {
+    if (isMiniCam) {
+        // Vista aèria ortogràfica del minimapa (sempre des de dalt)
+        VM = lookAt(obs, vrp, vec3(-1.0, 0.0, 0.0));
+    }
+    else if (primeraPersona) {
         vec3 obs_nou = vec3(posMorty.x, alcadaDesitjada[MORTY], posMorty.z);
         vec3 vrp_nou = obs_nou + vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty)));
         vec3 up_nou = vec3(0, 1, 0);
         VM = lookAt(obs_nou, vrp_nou, up_nou);
     }
-    else if (!isMiniCam){
+    else {
+        // Vista general (perspectiva amb Euler angles)
         VM = translate(VM, vec3(0.0f, 0.0f, -diametre));
         VM = rotate(VM, radians(theta), vec3(1.0f, 0.0f, 0.0f));
         VM = rotate(VM, radians(-psy), vec3(0.0f, 1.0f, 0.0f));
         VM = translate(VM, vec3(-centreEscena));
-    }else{
-        VM = lookAt(obs, vrp, vec3(-1.0, 0.0, 0.0));
     }
+
     glUniformMatrix4fv (VMLoc, 1, GL_FALSE, &VM[0][0]);
+
+    // Enviem la llum en SCO (depèn de la VM actual)
+    vec3 posLlumSCO = vec3(VM * vec4(posLlumMon, 1.0f));
+    glUniform3fv(posLlumLoc,     1, &posLlumSCO[0]);
+    glUniform3fv(colLlumLoc,     1, &colLlumVal[0]);
+    glUniform3fv(llumAmbientLoc, 1, &llumAmbVal[0]);
 }
 
 void MyGLWidget::mousePressEvent (QMouseEvent *event)
@@ -801,50 +838,75 @@ void MyGLWidget::keyPressEvent(QKeyEvent *event)
 {
     makeCurrent();
 
-    // Ignorem les tecles si no s'està jugant
+    // Tecles d'escena
+    switch (event->key()) {
+    case Qt::Key_C: // canviar de càmera
+        primeraPersona = !primeraPersona;
+        transformProjection();
+        transformView();
+        update();
+        return;
+
+    case Qt::Key_Plus:
+        modifier -= radians(5.0f);
+        transformProjection();
+        update();
+        return;
+
+    case Qt::Key_Minus:
+        modifier += radians(5.0f);
+        transformProjection();
+        update();
+        return;
+
+    case Qt::Key_O:
+        angleSol -= 5.0f;
+        if (angleSol < 0.0f) angleSol = 0.0f;
+        actualitzaPosicioSol();
+        transformView();
+        update();
+        return;
+
+    case Qt::Key_P:
+        angleSol += 5.0f;
+        if (angleSol > 180.0f) angleSol = 180.0f;
+        actualitzaPosicioSol();
+        transformView();
+        update();
+        return;
+    }
+
+    // Tecles de joc
     if (gameState != PLAYING) return;
 
     dirMorty = normalize(dirMorty);
-
     switch (event->key()) {
-        case Qt::Key_C: // canviar de càmera
-            primeraPersona = !primeraPersona;
-            transformProjection();
-            transformView();
-            break;
-        case Qt::Key_Plus:
-            modifier -= radians(5.0f);
-            transformProjection();
-            break;
-        case Qt::Key_Minus:
-            modifier += radians(5.0f);
-            transformProjection();
-            break;
-        case Qt::Key_Left:
-            angleMorty += 90;
-            dirMorty = vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty))); //DUBTE: no entenc ben be els càlcus de direcció
-            mouFantasma();
-            transformView();
-            break;
-        case Qt::Key_Right:
-            angleMorty -= 90;
-            dirMorty = vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty)));
-            mouFantasma();
-            transformView();
-            break;
-        case Qt::Key_Up:
-            mouMorty(dirMorty, false);
-            mouFantasma();
-            transformView();
-            break;
-        case Qt::Key_Down:
-            mouMorty(dirMorty, true);
-            mouFantasma();
-            transformView();
-            break;
+    case Qt::Key_Left:
+        angleMorty += 90;
+        dirMorty = vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty)));
+        mouFantasma();
+        transformView();
+        break;
+    case Qt::Key_Right:
+        angleMorty -= 90;
+        dirMorty = vec3(sin(radians(angleMorty)), 0.0f, cos(radians(angleMorty)));
+        mouFantasma();
+        transformView();
+        break;
+    case Qt::Key_Up:
+        mouMorty(dirMorty, false);
+        mouFantasma();
+        transformView();
+        break;
+    case Qt::Key_Down:
+        mouMorty(dirMorty, true);
+        mouFantasma();
+        transformView();
+        break;
     }
 
-    if(gameState == PLAYING && (int)posMorty.x == (int)posFantasma.x && (int)posMorty.z == (int)posFantasma.z){
+    // Comprovació de col·lisió amb el fantasma (només si estem jugant)
+    if ((int)posMorty.x == (int)posFantasma.x && (int)posMorty.z == (int)posFantasma.z) {
         gameState = LOST;
         emit gameOver();
     }
