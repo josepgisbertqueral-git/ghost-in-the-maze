@@ -1,5 +1,6 @@
 // MyGLWidget.cpp
 #include "MyGLWidget.h"
+#include <QSurfaceFormat>
 #include <iostream>
 #include <stdio.h>
 #include <utility>
@@ -11,7 +12,12 @@
 using namespace glm;
 
 MyGLWidget::MyGLWidget(QWidget *parent) : BL2GLWidget(parent) {
-
+    // Demanem un buffer de profunditat de 24 bits per a AQUEST widget.
+    // En màquines virtuals sovint per defecte és de 16 bits i això provoca
+    // z-fighting (les taques negres a les parets). No cal tocar main.cpp.
+    QSurfaceFormat f = QSurfaceFormat::defaultFormat();
+    f.setDepthBufferSize(24);
+    setFormat(f);
 }
 
 MyGLWidget::~MyGLWidget() {
@@ -69,6 +75,9 @@ void MyGLWidget::initializeGL ( ){
     glUseProgram(program->programId());
     glUniform1i(textActivaLoc, 0);   // per defecte: sense textura
     glUniform1i(glGetUniformLocation(program->programId(), "textura"), 0);
+    // El Mesh lliga la textura de normals a la unitat 1; el sampler hi apunta.
+    glUniform1i(glGetUniformLocation(program->programId(), "normalMap"), 1);
+    glUniform1i(normalActivaLoc, 0);   // per defecte: sense normal mapping
 
     setFocus();   // el widget 3D té el focus del teclat des de l'inici
 
@@ -81,7 +90,15 @@ void MyGLWidget::paintGL(){
 
     // Viewport gran
     glViewport(0, 0, ample, alt);
-    glClearColor(0.5, 0.7, 1.0, 1.0);
+
+    // Color del cel: blau de dia, que s'enfosqueix a mesura que el sol baixa
+    // (sin(angleSol): 1 al zenit, 0 a l'horitzó), i negre en mode nit.
+    vec3 colCel = vec3(0.0f);
+    if (!modeNocturn) {
+        float altura = sin(radians(angleSol));   // 1 al zenit (90º), 0 a l'horitzó (0/180º)
+        colCel = vec3(0.5f, 0.7f, 1.0f) * altura;
+    }
+    glClearColor(colCel.r, colCel.g, colCel.b, 1.0);
     glClear (GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     isMiniCam = false;
     iniCamera();
@@ -400,6 +417,17 @@ void MyGLWidget::actualitzaPosicioSol() {
     posLlumMon = centreEscena + radiEscena * vec3(cos(rad), sin(rad), 0.0f);
 }
 
+void MyGLWidget::actualitzaModeNit() {
+    // El sol és baix prop de l'horitzó (angleSol prop de 0 o 180).
+    // Per sota del llindar -> mode nit; per sobre -> mode dia.
+    const float llindar = 20.0f;   // graus respecte de l'horitzó (ajustable)
+    bool nit = (angleSol < llindar) || (angleSol > 180.0f - llindar);
+    if (nit != modeNocturn) {
+        modeNocturn = nit;
+        emit setModeNit(modeNocturn);   // sincronitza el checkbox de la UI
+    }
+}
+
 void MyGLWidget::carregaShaders(){
 
     BL2GLWidget::carregaShaders();
@@ -431,6 +459,7 @@ void MyGLWidget::carregaShaders(){
     normMonedaLoc  = glGetUniformLocation(program->programId(), "normMonedaSCO");
     texUVLoc      = glGetAttribLocation(program->programId(), "texUV");
     textActivaLoc = glGetUniformLocation(program->programId(), "textActiva");
+    normalActivaLoc = glGetUniformLocation(program->programId(), "normalActiva");
 
 }
 
@@ -750,9 +779,14 @@ void MyGLWidget::transformTower(int fila, int columna){
     glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
 
     // Increment 7B: activa textura, dibuixa amb Mesh, desactiva
+    // Back-face culling: evita que les cares interiors (fosques) facin z-fighting -> taques negres
+    glEnable(GL_CULL_FACE);
     glUniform1i(textActivaLoc, 1);
+    glUniform1i(normalActivaLoc, 1);
     meshTorre->Render();
+    glUniform1i(normalActivaLoc, 0);
     glUniform1i(textActivaLoc, 0);
+    glDisable(GL_CULL_FACE);
 }
 
 void MyGLWidget::creaTerra(int fila, int columna){
@@ -784,9 +818,14 @@ void MyGLWidget::creaParets(int fila, int columna){
     glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
 
     // Increment 7B: activa textura, dibuixa amb Mesh, desactiva
+    // Back-face culling: evita z-fighting de cares interiors -> taques negres
+    glEnable(GL_CULL_FACE);
     glUniform1i(textActivaLoc, 1);
+    glUniform1i(normalActivaLoc, 1);
     meshParet->Render();
+    glUniform1i(normalActivaLoc, 0);
     glUniform1i(textActivaLoc, 0);
+    glDisable(GL_CULL_FACE);
 }
 
 void MyGLWidget::pintaLaberint(){
@@ -982,6 +1021,7 @@ void MyGLWidget::keyPressEvent(QKeyEvent *event)
         angleSol -= 5.0f;
         if (angleSol < 0.0f) angleSol = 0.0f;
         actualitzaPosicioSol();
+        actualitzaModeNit();
         transformView();
         update();
         emit setSol((int)angleSol);   // actualitza el dial i el spinbox del sol
@@ -991,6 +1031,7 @@ void MyGLWidget::keyPressEvent(QKeyEvent *event)
         angleSol += 5.0f;
         if (angleSol > 180.0f) angleSol = 180.0f;
         actualitzaPosicioSol();
+        actualitzaModeNit();
         transformView();
         update();
         emit setSol((int)angleSol);   // actualitza el dial i el spinbox del sol
@@ -1107,6 +1148,7 @@ void MyGLWidget::changeGirMonedes(bool girar){
 void MyGLWidget::changeSol(int graus){
     angleSol = (float)graus;
     actualitzaPosicioSol();
+    actualitzaModeNit();   // el mode nit segueix l'altura del sol
     update();
 }
 

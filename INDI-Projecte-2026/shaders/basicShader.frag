@@ -29,7 +29,28 @@ uniform vec3 normMonedaSCO;
 uniform sampler2D textura;
 uniform int textActiva;   // 0 = no, 1 = sí
 
+uniform sampler2D normalMap;   // textura de normals (unitat 1)
+uniform int normalActiva;      // 0 = no, 1 = sí (aplica normal mapping)
+
 out vec4 FragColor;
+
+// Calcula la base tangent (TBN) al propi fragment a partir de les derivades
+// de la posició i de les coordenades de textura. Així no calen tangents per vèrtex.
+mat3 cotangentFrame(vec3 N, vec3 p, vec2 uv)
+{
+    vec3 dp1  = dFdx(p);
+    vec3 dp2  = dFdy(p);
+    vec2 duv1 = dFdx(uv);
+    vec2 duv2 = dFdy(uv);
+
+    vec3 dp2perp = cross(dp2, N);
+    vec3 dp1perp = cross(N, dp1);
+    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+
+    float invmax = inversesqrt(max(dot(T, T), dot(B, B)));
+    return mat3(T * invmax, B * invmax, N);
+}
 
 // Calcula la contribució de Phong d'una sola llum
 vec3 phong(vec3 posL, vec3 colL, vec3 N, vec3 V, vec3 vSCO,
@@ -58,6 +79,13 @@ void main()
 
     vec3 N = normalize(fnormalSCO);
     vec3 V = normalize(-fvertexSCO);
+
+    // Normal mapping: perturbem la normal amb la textura de normals
+    if (normalActiva == 1) {
+        vec3 mapaN = texture(normalMap, fUV).xyz * 2.0 - 1.0;   // [0,1] -> [-1,1]
+        mat3 TBN = cotangentFrame(N, fvertexSCO, fUV);
+        N = normalize(TBN * mapaN);
+    }
 
     // Ambient (sempre present, no depèn de cap llum direccional)
     vec3 colorAmbient = ambientFinal * llumAmbient;

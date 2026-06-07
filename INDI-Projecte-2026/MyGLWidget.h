@@ -98,6 +98,9 @@ class MyGLWidget : public BL2GLWidget {
         // Recalcula la posició del sol en món segons angleSol
         void actualitzaPosicioSol();
 
+        // Activa/desactiva el mode nit automàticament segons l'altura del sol
+        void actualitzaModeNit();
+
         // Inicialitza l'escena
         void iniEscena ();
         // Inicialitza la camera general
@@ -145,6 +148,7 @@ class MyGLWidget : public BL2GLWidget {
         GLuint posFocusGhostLoc, colFocusGhostLoc;
         GLuint texUVLoc;
         GLuint textActivaLoc;
+        GLuint normalActivaLoc;   // uniform per activar/desactivar el normal mapping
 
         // Focus de les monedes
         vec3 posMonedesMon[TOTAL_COINS];     // posicions en MÓN
