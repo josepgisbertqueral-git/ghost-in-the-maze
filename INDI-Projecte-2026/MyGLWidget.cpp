@@ -30,6 +30,8 @@ void MyGLWidget::initializeGL ( ){
 
     glUseProgram(program->programId());
 
+    glUniform1i(textActivaLoc, 0);   // per defecte: sense textura
+
     startGame();
 
 }
@@ -101,6 +103,24 @@ void MyGLWidget::startGame(){
     netejaMonedes();
     generaMonedes();
     iniEscena();
+
+    // Omplim les dades dels focus de les monedes
+    int idx = 0;
+    for (int i = 0; i < MATRIU_FILES; i++) {
+        for (int j = 0; j < MATRIU_COLUMNES; j++) {
+            if (laberint[i][j] == 5) {
+                filaMoneda[idx] = i;
+                colMoneda[idx]  = j;
+                posMonedesMon[idx] = vec3((float)j,
+                                          alturaTerra + alcadaDesitjada[COIN] * 0.5f,
+                                          (float)i);
+                colMonedesVal[idx] = vec3(1.0f, 1.0f, 0.5f);  // groc clar
+                idx++;
+            }
+        }
+    }
+    // Direcció inicial del focus (cap a +Z; es recalcularà a rotarCoins)
+    normMonedaMon = vec3(0.0f, 0.0f, 1.0f);
 
     // Reposicionem Morty i el fantasma a les seves caselles inicials del laberint
     // (els valors 2 = inici Morty, 3 = inici fantasma)
@@ -360,7 +380,15 @@ void MyGLWidget::carregaShaders(){
     posLlumLoc     = glGetUniformLocation(program->programId(), "posLlum");
     colLlumLoc     = glGetUniformLocation(program->programId(), "colLlum");
     llumAmbientLoc = glGetUniformLocation(program->programId(), "llumAmbient");
-
+    posLlanternaLoc = glGetUniformLocation(program->programId(), "posLlanterna");
+    colLlanternaLoc = glGetUniformLocation(program->programId(), "colLlanterna");
+    posFocusGhostLoc = glGetUniformLocation(program->programId(), "posFocusGhost");
+    colFocusGhostLoc = glGetUniformLocation(program->programId(), "colFocusGhost");
+    posMonedesLoc  = glGetUniformLocation(program->programId(), "posMonedes");
+    colMonedesLoc  = glGetUniformLocation(program->programId(), "colMonedes");
+    normMonedaLoc  = glGetUniformLocation(program->programId(), "normMonedaSCO");
+    texUVLoc      = glGetAttribLocation(program->programId(), "texUV");
+    textActivaLoc = glGetUniformLocation(program->programId(), "textActiva");
 
 }
 
@@ -642,47 +670,39 @@ void MyGLWidget::transformCoin(int fila, int columna){
     glDrawArrays(GL_TRIANGLES, 0, models[COIN].faces().size()*3);
 
 }
+
 void MyGLWidget::transformTower(int fila, int columna){
+    // ELIMINAT: glBindVertexArray (VAO_models[TOWER]);
 
-    glBindVertexArray (VAO_models[TOWER]);
-
-    //Matriu identitat
     mat4 TG(1.0f);
-
-    // 4. Traslladem el model columna posicions en x y fila posicions en z
     TG = translate(TG, vec3((float)columna, alturaTerra, (float)fila));
 
-    // 3. Rotem el model segons la seva posicó al laberint
     switch(fila){
-        case 0:
-            TG = translate(TG, vec3(0.0f, 0.0f, centreBaseModels[TOWER].z));
-            break;
-        case 19:
-            TG = translate(TG, vec3(0.0f, 0.0f, -centreBaseModels[TOWER].z));
-            TG = rotate(TG, radians(180.0f), vec3(0.0f, 1.0f, 0.0));
-            break;
+    case 0:
+        TG = translate(TG, vec3(0.0f, 0.0f, centreBaseModels[TOWER].z));
+        break;
+    case 19:
+        TG = translate(TG, vec3(0.0f, 0.0f, -centreBaseModels[TOWER].z));
+        TG = rotate(TG, radians(180.0f), vec3(0.0f, 1.0f, 0.0));
+        break;
     }
-
     switch(columna){
-        case 0:
-            TG = translate(TG, vec3(centreBaseModels[TOWER].x, 0.0f, 0.0f));
-            TG = rotate(TG, radians(90.0f), vec3(0.0f, 1.0f, 0.0));
-            break;
-        case 9:
-            TG = translate(TG, vec3(-centreBaseModels[TOWER].x, 0.0f, 0.0f));
-            TG = rotate(TG, radians(-90.0f), vec3(0.0f, 1.0f, 0.0));
-            break;
+    case 0:
+        TG = translate(TG, vec3(centreBaseModels[TOWER].x, 0.0f, 0.0f));
+        TG = rotate(TG, radians(90.0f), vec3(0.0f, 1.0f, 0.0));
+        break;
+    case 9:
+        TG = translate(TG, vec3(-centreBaseModels[TOWER].x, 0.0f, 0.0f));
+        TG = rotate(TG, radians(-90.0f), vec3(0.0f, 1.0f, 0.0));
+        break;
     }
-
-    // 2. L'escalem per que tingui mida desitjada
-    TG = scale(TG, vec3(escalaModels[TOWER]));
-
-    // 1. Posem el centre de la base del model a (0,0,0)
-    TG = translate(TG, -centreBaseModels[TOWER]);
 
     glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
-    glDrawArrays(GL_TRIANGLES, 0, models[TOWER].faces().size()*3);
 
+    // Increment 7B: activa textura, dibuixa amb Mesh, desactiva
+    glUniform1i(textActivaLoc, 1);
+    meshTorre->Render();
+    glUniform1i(textActivaLoc, 0);
 }
 
 void MyGLWidget::creaTerra(int fila, int columna){
@@ -704,18 +724,17 @@ void MyGLWidget::creaTerra(int fila, int columna){
 }
 
 void MyGLWidget::creaParets(int fila, int columna){
-    glBindVertexArray (VAO_Cub);
     mat4 TG = mat4(1.0f);
-
     // 2. Traslladem el bloc paret on indica la matriu
     TG = translate(TG, vec3((float)columna, alturaTerra, (float)fila));
-
     // 1. Centrem la base del cub
     TG = translate(TG, vec3(-0.5f, 0.0f, -0.5f));
-
     glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
-    glDrawArrays(GL_TRIANGLES, 0, 36);
 
+    // Increment 7B: activa textura, dibuixa amb Mesh, desactiva
+    glUniform1i(textActivaLoc, 1);
+    meshParet->Render();
+    glUniform1i(textActivaLoc, 0);
 }
 
 void MyGLWidget::pintaLaberint(){
@@ -802,6 +821,24 @@ void MyGLWidget::transformView ()
         VM = translate(VM, vec3(-centreEscena));
     }
 
+    // Actualitzem la posició de la llanterna (cap de Morty)
+    posLlanternaMon = posMorty + vec3(0.0f, alcadaDesitjada[MORTY] * 0.9f, 0.0f);
+
+    // Posició del focus del fantasma (sobre el seu cap)
+    posFocusGhostMon = posFantasma + vec3(0.0f, alcadaDesitjada[GHOST] * 0.9f, 0.0f);
+
+    // En mode nocturn, sol apagat i llanterna encesa (groga);
+    // en mode dia, sol encès (blanc) i llanterna apagada
+    if (modeNocturn) {
+        colLlumVal        = vec3(0.0f, 0.0f, 0.0f);  // sol apagat
+        colLlanternaVal   = vec3(1.0f, 1.0f, 0.0f);  // llanterna groga (Morty)
+        colFocusGhostVal  = vec3(1.0f, 0.0f, 0.0f);  // focus vermell (fantasma)
+    } else {
+        colLlumVal        = vec3(1.0f, 1.0f, 1.0f);  // sol blanc
+        colLlanternaVal   = vec3(0.0f, 0.0f, 0.0f);  // llanterna apagada
+        colFocusGhostVal  = vec3(0.0f, 0.0f, 0.0f);  // focus apagat
+    }
+
     glUniformMatrix4fv (VMLoc, 1, GL_FALSE, &VM[0][0]);
 
     // Enviem la llum en SCO (depèn de la VM actual)
@@ -809,6 +846,28 @@ void MyGLWidget::transformView ()
     glUniform3fv(posLlumLoc,     1, &posLlumSCO[0]);
     glUniform3fv(colLlumLoc,     1, &colLlumVal[0]);
     glUniform3fv(llumAmbientLoc, 1, &llumAmbVal[0]);
+
+    // Llanterna en SCO
+    vec3 posLlanternaSCO = vec3(VM * vec4(posLlanternaMon, 1.0f));
+    glUniform3fv(posLlanternaLoc, 1, &posLlanternaSCO[0]);
+    glUniform3fv(colLlanternaLoc, 1, &colLlanternaVal[0]);
+
+    // Focus del fantasma en SCO
+    vec3 posFocusGhostSCO = vec3(VM * vec4(posFocusGhostMon, 1.0f));
+    glUniform3fv(posFocusGhostLoc, 1, &posFocusGhostSCO[0]);
+    glUniform3fv(colFocusGhostLoc, 1, &colFocusGhostVal[0]);
+
+    // Mmonedes en SCO
+    vec3 posMonedesSCO[TOTAL_COINS];
+    for (int i = 0; i < TOTAL_COINS; i++) {
+        posMonedesSCO[i] = vec3(VM * vec4(posMonedesMon[i], 1.0f));
+    }
+    vec3 normMonedaSCO = normalize(vec3(VM * vec4(normMonedaMon, 0.0f)));
+
+    glUniform3fv(posMonedesLoc, TOTAL_COINS, &posMonedesSCO[0][0]);
+    glUniform3fv(colMonedesLoc, TOTAL_COINS, &colMonedesVal[0][0]);
+    glUniform3fv(normMonedaLoc, 1, &normMonedaSCO[0]);
+
 }
 
 void MyGLWidget::mousePressEvent (QMouseEvent *event)
@@ -871,6 +930,12 @@ void MyGLWidget::keyPressEvent(QKeyEvent *event)
         angleSol += 5.0f;
         if (angleSol > 180.0f) angleSol = 180.0f;
         actualitzaPosicioSol();
+        transformView();
+        update();
+        return;
+
+    case Qt::Key_N:
+        modeNocturn = !modeNocturn;
         transformView();
         update();
         return;
@@ -948,6 +1013,11 @@ void MyGLWidget::rotarCoins(){
     if (gir) {
         makeCurrent();
         angleCoins += 20;
+
+        // Increment 7: direcció del focus segons l'angle de gir
+        mat4 R = rotate(mat4(1.0f), radians((float)angleCoins), vec3(0, 1, 0));
+        normMonedaMon = vec3(R * vec4(0, 0, 1, 0));
+
         update();
     }
 }
@@ -974,7 +1044,16 @@ void MyGLWidget::mouMorty(vec3 dirMorty, bool isKeyDown){
         if(casella == 5){
             laberint[(int)posMorty.z][(int)posMorty.x] = 0;
             comptadorCoins++;
-            emit coinsChanged(comptadorCoins, TOTAL_COINS);   // avisem la UI
+            emit coinsChanged(comptadorCoins, TOTAL_COINS);
+
+            // Apaguem el focus d'aquesta moneda
+            for (int k = 0; k < TOTAL_COINS; k++) {
+                if (filaMoneda[k] == (int)posMorty.z &&
+                    colMoneda[k]  == (int)posMorty.x) {
+                    colMonedesVal[k] = vec3(0.0f);
+                    break;
+                }
+            }
         }
 
         // Victòria: ha arribat a una sortida (4) amb totes les monedes

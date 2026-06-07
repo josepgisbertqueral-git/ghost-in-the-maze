@@ -3,6 +3,7 @@
 #include <QTimer>
 #include "BL2GLWidget.h"
 #include "../Clase_Model/model.h"
+#include "../assimp/Mesh.h"
 
 using namespace glm;
 
@@ -121,6 +122,21 @@ class MyGLWidget : public BL2GLWidget {
         // ULocs
         GLuint VMLoc, PMLoc;
         GLuint posLlumLoc, colLlumLoc, llumAmbientLoc;
+        GLuint posLlanternaLoc, colLlanternaLoc;
+        GLuint posFocusGhostLoc, colFocusGhostLoc;
+        GLuint texUVLoc;
+        GLuint textActivaLoc;
+
+        // Focus de les monedes
+        vec3 posMonedesMon[TOTAL_COINS];     // posicions en MÓN
+        vec3 colMonedesVal[TOTAL_COINS];     // colors (vec3(0) = recollida)
+        int  filaMoneda[TOTAL_COINS];        // fila al laberint (índex paral·lel)
+        int  colMoneda[TOTAL_COINS];         // columna al laberint
+        vec3 normMonedaMon;                  // direcció del focus (totes giren igual)
+
+        GLuint posMonedesLoc;
+        GLuint colMonedesLoc;
+        GLuint normMonedaLoc;
 
         // Models
         Model models[4];
@@ -176,10 +192,16 @@ class MyGLWidget : public BL2GLWidget {
         float radiEscena;
         vec3 centreEscena;
         float angleSol = 90.0f;   // Angle d'elevació del sol en graus (0 = equador est, 90 = zenit, 180 = equador oest)
+        bool modeNocturn = false;   // Mode dia/nit
 
         vec3 posLlumMon;   // Posició de la llum en coordenades de món (Increment 5)
         vec3 colLlumVal;   // Color del focus principal
         vec3 llumAmbVal;   // Llum ambient
+
+        vec3 posLlanternaMon;     // Posició de la llanterna en MÓN (cap de Morty)
+        vec3 colLlanternaVal;     // Color de la llanterna (groc quan està encesa, negre quan no)
+        vec3 posFocusGhostMon;
+        vec3 colFocusGhostVal;
 
         // Mouse move
         typedef enum { NONE = 0, CAMMOVE = 1, ZOOM = 2} Action;
