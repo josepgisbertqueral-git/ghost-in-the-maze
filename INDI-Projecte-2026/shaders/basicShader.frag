@@ -50,15 +50,17 @@ vec3 phong(vec3 posL, vec3 colL, vec3 N, vec3 V, vec3 vSCO,
 void main()
 {
     vec3 difusaFinal = fdifusa;
+    vec3 ambientFinal = fambient;
         if (textActiva == 1) {
-            difusaFinal = texture(textura, fUV).rgb;
+            difusaFinal = texture(textura, fUV).xyz;
+            ambientFinal = difusaFinal;   // l'ambient també agafa el color de la textura
         }
 
     vec3 N = normalize(fnormalSCO);
     vec3 V = normalize(-fvertexSCO);
 
     // Ambient (sempre present, no depèn de cap llum direccional)
-    vec3 colorAmbient = fambient * llumAmbient;
+    vec3 colorAmbient = ambientFinal * llumAmbient;
 
     // Sol + Llanterna (cadascuna pot estar apagada si col·LlumX és (0,0,0))
     vec3 colorSol      = phong(posLlum,      colLlum,      N, V, fvertexSCO, difusaFinal, fespecular, fbrillor);

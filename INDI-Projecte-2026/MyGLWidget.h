@@ -1,6 +1,7 @@
 // MyGLWidget.h
 #include <QMouseEvent>
 #include <QTimer>
+#include <QColorDialog>
 #include "BL2GLWidget.h"
 #include "../Clase_Model/model.h"
 #include "../assimp/Mesh.h"
@@ -33,10 +34,28 @@ class MyGLWidget : public BL2GLWidget {
         void atura();
         void engega();
 
+        // Slots connectats als controls de la UI (panell de la dreta)
+        void changeCamera();          // checkbox càmera 1a/3a persona
+        void modeNit();               // checkbox mode nit
+        void changeGirMonedes(bool);  // checkbox gir monedes
+        void changeSol(int);          // dial/spinbox angle del sol (0..180)
+        void changeZoom(int);         // slider zoom
+        void changePsy(int);          // slider/spinbox psy
+        void changeTheta(int);        // slider/spinbox theta
+        void openColorPicker();       // botó color del sol
+
     signals:
         void coinsChanged(int recollides, int total);
+        void coinsText(QString);      // text ja formatat per a l'etiqueta ("X/10 monedes")
         void gameWon();
         void gameOver();
+        void mostraRestart(QString);  // canvia el text del botó a "Restart Game" en acabar
+
+        // Signals per actualitzar els controls de la UI quan s'usen les tecles
+        void setCamera(bool);   // tecla C  -> checkbox càmera
+        void setModeNit(bool);  // tecla N  -> checkbox mode nit
+        void setSol(int);       // tecles O/P -> dial + spinbox sol
+        void setZoom(int);      // tecles +/- -> slider zoom
 
     private:
 
@@ -138,6 +157,13 @@ class MyGLWidget : public BL2GLWidget {
         GLuint colMonedesLoc;
         GLuint normMonedaLoc;
 
+        Mesh *meshParet = nullptr;
+        Mesh *meshTorre = nullptr;
+
+        // Capsa de la paret (block.obj), carregada amb assimp com la torre
+        float escalaParet = 1.0f;
+        vec3  centreBaseParet = vec3(0.0f);
+
         // Models
         Model models[4];
 
@@ -196,6 +222,7 @@ class MyGLWidget : public BL2GLWidget {
 
         vec3 posLlumMon;   // Posició de la llum en coordenades de món (Increment 5)
         vec3 colLlumVal;   // Color del focus principal
+        vec3 colSolUser = vec3(1.0f);   // Color del sol triat amb el color picker (mode dia)
         vec3 llumAmbVal;   // Llum ambient
 
         vec3 posLlanternaMon;     // Posició de la llanterna en MÓN (cap de Morty)
