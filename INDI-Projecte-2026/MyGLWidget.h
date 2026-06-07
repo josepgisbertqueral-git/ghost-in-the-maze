@@ -56,6 +56,8 @@ class MyGLWidget : public BL2GLWidget {
         void setModeNit(bool);  // tecla N  -> checkbox mode nit
         void setSol(int);       // tecles O/P -> dial + spinbox sol
         void setZoom(int);      // tecles +/- -> slider zoom
+        void setPsy(int);       // arrossegar ratolí -> slider/spinbox psy
+        void setTheta(int);     // arrossegar ratolí -> slider/spinbox theta
 
     private:
 
