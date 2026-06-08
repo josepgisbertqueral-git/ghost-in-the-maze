@@ -1,4 +1,5 @@
 TEMPLATE = app
+TARGET = GhostInTheMaze
 QT += core gui widgets opengl
 CONFIG += c++17
 
@@ -18,7 +19,6 @@ HEADERS += \
     MyForm.h \
     BL2GLWidget.h \
     MyGLWidget.h \
-    # === NOU: capçaleres del kit del professor ===
     $$PWD/../assimp/Mesh.h \
     $$PWD/../assimp/ogldev_util.h \
     $$PWD/../assimp/ogldev_texture.h \
@@ -32,14 +32,12 @@ SOURCES += \
     BL2GLWidget.cpp \
     MyGLWidget.cpp \
     $$PWD/../Clase_Model/model.cpp \
-    # === NOU: fitxers .cpp del kit del professor ===
     $$PWD/../assimp/Mesh.cpp \
     $$PWD/../assimp/ogldev_util.cpp \
     $$PWD/../assimp/ogldev_texture.cpp \
     $$PWD/../assimp/3rdparty/stb_image.cpp
 
-# === NOU: enllaç amb la llibreria assimp del sistema ===
-LIBS += -lassimp
+LIBS += -L$$PWD/../assimp/lib -lassimp -ldraco -lpugixml -lkubazip -lminizip -lpoly2tri -lpolyclipping -lz
 
 DISTFILES += \
     shaders/basicShader.frag \

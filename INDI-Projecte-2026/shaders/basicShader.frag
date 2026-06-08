@@ -87,6 +87,10 @@ void main()
         N = normalize(TBN * mapaN);
     }
 
+    // Per a geometries planes amb culling desactivat (ex: monedes), girem la normal
+    // si apunta cap al revers de la càmera, perquè la il·luminació sigui correcta pels dos costats.
+    if (dot(N, V) < 0.0) N = -N;
+
     // Ambient (sempre present, no depèn de cap llum direccional)
     vec3 colorAmbient = ambientFinal * llumAmbient;
 

@@ -576,9 +576,9 @@ void MyGLWidget::creaBuffersModels() {
     // NOTA: la torre NO es carrega aquí amb model.cpp perquè tower.obj és molt gran
     // i el parser de model.cpp és lentíssim (penja el programa). La torre es carrega
     // amb assimp (meshTorre) a initializeGL, igual que les parets.
-    models[MORTY].load("../Modelos_obj/Morty.obj");
-    models[GHOST].load("../Modelos_obj/Fantasma.obj");
-    models[COIN].load("../Modelos_obj/Coin.obj");
+    models[MORTY].load(std::string(PROJECT_DIR) + "/../Modelos_obj/Morty.obj");
+    models[GHOST].load(std::string(PROJECT_DIR) + "/../Modelos_obj/Fantasma.obj");
+    models[COIN].load(std::string(PROJECT_DIR) + "/../Modelos_obj/Coin.obj");
 
     glGenVertexArrays(3, VAO_models);
 
@@ -879,9 +879,8 @@ void MyGLWidget::creaParets(int fila, int columna){
     // Activa textura, dibuixa amb Mesh
     glEnable(GL_CULL_FACE);
     glUniform1i(textActivaLoc, 1);
-    glUniform1i(normalActivaLoc, 1);
-    meshParet->Render();
     glUniform1i(normalActivaLoc, 0);
+    meshParet->Render();
     glUniform1i(textActivaLoc, 0);
 }
 
@@ -952,7 +951,9 @@ void MyGLWidget::transformCoin(int fila, int columna){
     TG = translate(TG, -centreBaseModels[COIN]);
 
     glUniformMatrix4fv(transLoc, 1, GL_FALSE, &TG[0][0]);
+    glDisable(GL_CULL_FACE);
     glDrawArrays(GL_TRIANGLES, 0, models[COIN].faces().size()*3);
+    glEnable(GL_CULL_FACE);
 
 }
 
@@ -1281,7 +1282,6 @@ void MyGLWidget::canviaCamera(){
 
 // Slot UI: alterna el mode nit.
 void MyGLWidget::modeNit(){
-    if (!estatJoc) return;
     modeNocturn = !modeNocturn;
     update();
 }

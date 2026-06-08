@@ -140,8 +140,8 @@ void BL2GLWidget::carregaShaders()
   QOpenGLShader fs (QOpenGLShader::Fragment, this);
   QOpenGLShader vs (QOpenGLShader::Vertex, this);
   // Carreguem el codi dels fitxers i els compilem
-  fs.compileSourceFile("shaders/basicShader.frag");
-  vs.compileSourceFile("shaders/basicShader.vert");
+  fs.compileSourceFile(QString(PROJECT_DIR) + "/shaders/basicShader.frag");
+  vs.compileSourceFile(QString(PROJECT_DIR) + "/shaders/basicShader.vert");
   // Creem el program
   program = new QOpenGLShaderProgram(this);
   // Li afegim els shaders corresponents
