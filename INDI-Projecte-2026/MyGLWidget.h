@@ -11,255 +11,233 @@ using namespace glm;
 class MyGLWidget : public BL2GLWidget {
     Q_OBJECT
 
-    public:
-        MyGLWidget(QWidget *parent=0);
-        ~MyGLWidget();
+public:
+    // Constructor i destructor.
+    MyGLWidget(QWidget *parent=0);
+    ~MyGLWidget();
 
-    protected:
-        // initializeGL - Aqui incluim les inicialitzacions del contexte grafic.
-        void initializeGL( )  override;
-        // paintGL - Mètode cridat cada cop que cal refrescar la finestra.
-        // Tot el que es dibuixa es dibuixa aqui.
-        void paintGL( ) override;
-        // carreguem els shaders, els compilem i els linkem
-        void carregaShaders () override;
-        // controlem la mida del viewport
-        void resizeGL(int w, int h) override;
+protected:
+    // Mètodes virtuals que Qt (o la classe base BL2GLWidget) crida automàticament.
+    // crida UN cop en crear el context GL
+    void initializeGL( )  override;
+    // crida a cada frame per redibuixar
+    void paintGL( ) override;
+    // crida quan canvia la mida del widget
+    void resizeGL(int w, int h) override;
+    // compila, linka i obté locations dels shaders
+    void carregaShaders () override;
 
-    public slots:
-        void rotarCoins();
-        void startGame();
+public slots:
+    // Partida
+    void startGame();
 
-        // Métodes relatius al gir de les monedes
-        void atura();
-        void engega();
+    // Gir de les monedes (rotarCoins el dispara el timer; atura/engega el controlen)
+    void rotarCoins();
+    void atura();
+    void engega();
 
-        // Slots connectats als controls de la UI (panell de la dreta)
-        void changeCamera();          // checkbox càmera 1a/3a persona
-        void modeNit();               // checkbox mode nit
-        void changeGirMonedes(bool);  // checkbox gir monedes
-        void changeSol(int);          // dial/spinbox angle del sol (0..180)
-        void changeZoom(int);         // slider zoom
-        void changePsy(int);          // slider/spinbox psy
-        void changeTheta(int);        // slider/spinbox theta
-        void openColorPicker();       // botó color del sol
+    // Connectats als controls de la UI (panell de la dreta)
+    void canviaCamera();          // checkbox càmera 1a/3a persona
+    void modeNit();               // checkbox mode nit
+    void canviaGirMonedes(bool);  // checkbox gir monedes
+    void canviaSol(int);          // dial/spinbox angle del sol (0..180)
+    void canviaZoom(int);         // slider zoom
+    void canviaPsy(int);          // slider/spinbox psy
+    void canviaTheta(int);        // slider/spinbox theta
+    void obreSelectorColor();       // botó color del sol
 
-    signals:
-        void coinsChanged(int recollides, int total);
-        void coinsText(QString);      // text ja formatat per a l'etiqueta ("X/10 monedes")
-        void gameWon();
-        void gameOver();
-        void mostraRestart(QString);  // canvia el text del botó a "Restart Game" en acabar
+signals:
+    // Cap a la UI: estat de la partida i text del comptador
+    void coinsChanged(int recollides, int total);
+    void coinsText(QString);      // text ja formatat per a l'etiqueta ("X/10 monedes")
+    void gameWon();
+    void gameOver();
+    void mostraRestart(QString);  // canvia el text del botó a "Restart Game" en acabar
 
-        // Signals per actualitzar els controls de la UI quan s'usen les tecles
-        void setCamera(bool);   // tecla C  -> checkbox càmera
-        void setModeNit(bool);  // tecla N  -> checkbox mode nit
-        void setSol(int);       // tecles O/P -> dial + spinbox sol
-        void setZoom(int);      // tecles +/- -> slider zoom
-        void setPsy(int);       // arrossegar ratolí -> slider/spinbox psy
-        void setTheta(int);     // arrossegar ratolí -> slider/spinbox theta
+    // Sincronització teclat/ratolí -> controls de la UI (perquè reflecteixin l'estat)
+    void setCamera(bool);   // tecla C  -> checkbox càmera
+    void setModeNit(bool);  // tecla N  -> checkbox mode nit
+    void setSol(int);       // tecles O/P -> dial + spinbox sol
+    void setZoom(int);      // tecles +/- -> slider zoom
+    void setPsy(int);       // arrossegar ratolí -> slider/spinbox psy
+    void setTheta(int);     // arrossegar ratolí -> slider/spinbox theta
 
-    private:
+private:
+    // Inicialització d'escena i partida
+    void iniLaberint ();
+    void iniEscena ();
+    void generaMonedes();
+    void netejaMonedes();
 
-        // Inicialització VBA i VBO cub
-        void creaBuffersCub ();
-        // Inicialització VBAs i VBOs models
-        void creaBuffersModels();
+    // Càlculs geomètrics (capses contenidores, centre i radi)
+    void calculaCapsaModel (Model &p, float &escala, float alcadaDesitjada, vec3 &CentreBase, vec3 &midesFinalsModels);
+    void calculaCapsaLaberint(vec3 &Centre, vec3 *limits);
+    void calculaCentreEscena(vec3 &Centre, float &radiEscena);
 
-        // TGs models
-        void transformMorty();
-        void transformGhost();
-        void transformCoin(int fila, int columna);
-        void transformTower(int fila, int columna);
+    // Il·luminació (sol i mode nit)
+    void actualitzaPosicioSol();
+    void actualitzaModeNit();
 
-        // VM i PM transforms
-        void transformView ();
-        void transformProjection ();
+    // Recursos GPU (buffers)
+    void creaBuffersCub ();
+    void creaBuffersModels();
 
-        // Funció que agafa el model del cub i el modifica en alçada per  anar creant el terra
-        // allà on marca la inicialització del laberint
-        void creaTerra(int fila, int columna);
+    // Càmera i matrius (vista i projecció)
+    void iniCamera ();
+    void iniSmallCamera();
+    void transformView ();
+    void transformProjection ();
 
-        // Fem el mateix amb les parets
-        void creaParets(int fila, int columna);
+    // Dibuix de l'escena
+    void pintaLaberint();
+    void creaTerra(int fila, int columna);
+    void creaParets(int fila, int columna);
+    void transformMorty();
+    void transformGhost();
+    void transformCoin(int fila, int columna);
+    void transformTower(int fila, int columna);
 
-        // Funció que pinta el terra i les parets del laberint alhora
-        void pintaLaberint();
+    // Lògica del joc (moviment de personatges)
+    void mouMorty(vec3 dirMorty, bool isKeyDown);
+    void mouFantasma();
 
-        // Calcula la capsa contenidora d'un Model p
-        // retornant el centre de la seva base a CentreBase, i el factor
-        // d'escala necessari per a que la seva alçada sigui alcadaDesitjada.
-        void calculaCapsaModel (Model &p, float &escala, float alcadaDesitjada, vec3 &CentreBase, vec3 &midesFinalsModels);
+    // Esdeveniments d'entrada (teclat i ratolí)
+    void keyPressEvent (QKeyEvent *event) override;
+    void mousePressEvent (QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *) override;
+    void mouseMoveEvent (QMouseEvent *event) override;
 
-        // Calcula la capsa contenidora del laberint, retornant el centre a Centre i els màxims i minims del laberint a limits
-        void calculaCapsaLaberint(vec3 &Centre, vec3 *limits);
+    // Aquest enum és per fer més llegible el cpp
+    typedef enum { MORTY = 0, GHOST = 1, COIN = 2, TOWER = 3} ModelType;
+    // Estat de la partida
+    typedef enum { NOT_STARTED = 0, PLAYING = 1, WON = 2, LOST = 3 } GameState;
+    GameState estatJoc = NOT_STARTED;
+    static const int TOTAL_COINS = 10;
 
-        // Calcula el centre i radi de l'escena, retornant el centre a Centre i el radi a radiEscena
-        void calculaCentreEscena(vec3 &Centre, float &radiEscena);
+    // VAOs
+    GLuint VAO_models[4];
+    GLuint VAO_Cub;
 
-        // Recalcula la posició del sol en món segons angleSol
-        void actualitzaPosicioSol();
+    // AttrLocs
+    GLuint normalLoc, matambLoc, matdiffLoc, matspecLoc, matshinLoc;
 
-        // Activa/desactiva el mode nit automàticament segons l'altura del sol
-        void actualitzaModeNit();
+    // ULocs
+    GLuint VMLoc, PMLoc;
+    GLuint posLlumLoc, colLlumLoc, llumAmbientLoc;
+    GLuint posLlanternaLoc, colLlanternaLoc;
+    GLuint posFocusGhostLoc, colFocusGhostLoc;
+    GLuint texUVLoc;
+    GLuint textActivaLoc;
+    GLuint normalActivaLoc;   // uniform per activar/desactivar el normal mapping
 
-        // Inicialitza l'escena
-        void iniEscena ();
-        // Inicialitza la camera general
-        void iniCamera ();
-        // Inicialitza el minimapa
-        void iniSmallCamera();
-        // Inicialitza la matriu del laberint
-        void iniLaberint ();
+    // Focus de les monedes
+    vec3 posMonedesMon[TOTAL_COINS];     // posicions en MÓN
+    vec3 colMonedesVal[TOTAL_COINS];     // colors (vec3(0) = recollida)
+    int  filaMoneda[TOTAL_COINS];        // fila al laberint (índex paral·lel)
+    int  colMoneda[TOTAL_COINS];         // columna al laberint
+    vec3 normMonedaMon;                  // direcció del focus (totes giren igual)
 
-        // Genera 10 monedes en caselles de terra (separat de iniLaberint)
-        void generaMonedes();
-        // Neteja les monedes que quedin al laberint (les torna a terra)
-        void netejaMonedes();
+    GLuint posMonedesLoc;
+    GLuint colMonedesLoc;
+    GLuint normMonedaLoc;
 
-        // API events
-        void keyPressEvent (QKeyEvent *event) override;
-        void mousePressEvent (QMouseEvent *event) override;
-        void mouseReleaseEvent(QMouseEvent *) override;
-        void mouseMoveEvent (QMouseEvent *event) override;
+    Mesh *meshParet = nullptr;
+    Mesh *meshTorre = nullptr;
 
-        //Controlador de moviment del jugador. Actualitza el comptadorintern de monedes si passa per sobre d'una.
-        void mouMorty(vec3 dirMorty, bool isKeyDown);
+    // Capsa de la paret (block.obj), carregada amb assimp com la torre
+    float escalaParet = 1.0f;
+    vec3  centreBaseParet = vec3(0.0f);
 
-        //Controlador de moviment del fantasma
-        void mouFantasma();
+    // Models
+    Model models[4];
 
-        // aquest enum és per fer més llegible el cpp
-        typedef enum { MORTY = 0, GHOST = 1, COIN = 2, TOWER = 3} ModelType;
-        // estat de la partida
-        typedef enum { NOT_STARTED = 0, PLAYING = 1, WON = 2, LOST = 3 } GameState;
-        GameState gameState = NOT_STARTED;
-        static const int TOTAL_COINS = 10;
+    // Arrays per operar amb els models
+    vec3 centreBaseModels[4];
+    vec3 midesFinalsModels[4];
+    float escalaModels[4]; // -> Conté els factors d'escala necessaris per obtenir les mides desitjades dels models
+    float alcadaDesitjada[4] = {1.5f, 0.65f, 0.5f, 6.0f}; // -> Conté les mides dels models que ens demana l'enunciat
 
-        // VAOs
-        GLuint VAO_models[4];
-        GLuint VAO_Cub;
+    // Laberint
+    static const int MATRIU_FILES = 20;
+    static const int MATRIU_COLUMNES = 10;
+    int laberint[MATRIU_FILES][MATRIU_COLUMNES] = {
+        1,1,1,1,1,1,1,1,1,1,
+        1,0,0,0,0,0,1,0,0,1,
+        1,0,1,1,1,0,1,0,1,1,
+        1,0,1,0,0,0,0,0,1,1,
+        1,0,0,0,1,1,1,0,0,4,
+        1,1,1,0,1,0,0,0,1,1,
+        1,0,0,0,0,0,1,0,1,1,
+        1,0,1,1,0,1,1,2,0,1,
+        1,0,0,0,0,0,0,0,1,1,
+        4,0,1,0,1,1,0,1,0,1,
+        1,0,1,0,0,0,0,0,0,1,
+        1,0,0,1,0,1,1,1,0,1,
+        1,0,1,1,0,0,0,0,0,1,
+        1,0,1,0,0,1,0,1,1,1,
+        1,0,0,0,1,1,0,0,0,4,
+        1,1,0,1,0,0,0,1,0,1,
+        1,0,0,0,0,1,0,1,0,1,
+        1,0,1,1,0,0,0,0,3,1,
+        1,0,0,0,0,1,1,1,0,1,
+        1,1,1,1,1,1,1,1,1,1
+    };
 
-        // AttrLocs
-        GLuint normalLoc, matambLoc, matdiffLoc, matspecLoc, matshinLoc;
+    float alturaInicialLaberint = 1.1f; // -> Això ho deixem harcoded perque l'alçada del terra + les parets és fixa
+    float alturaTerra = 0.1f; // Íbid amb alturaInicialLaberint
+    int comptadorCoins;
+    vec3 limits[2];
+    vec3 centreBaseLaberint;
 
-        // ULocs
-        GLuint VMLoc, PMLoc;
-        GLuint posLlumLoc, colLlumLoc, llumAmbientLoc;
-        GLuint posLlanternaLoc, colLlanternaLoc;
-        GLuint posFocusGhostLoc, colFocusGhostLoc;
-        GLuint texUVLoc;
-        GLuint textActivaLoc;
-        GLuint normalActivaLoc;   // uniform per activar/desactivar el normal mapping
+    // Array per guardar les TGs inicials dels models
+    mat4 TGbase[4];
 
-        // Focus de les monedes
-        vec3 posMonedesMon[TOTAL_COINS];     // posicions en MÓN
-        vec3 colMonedesVal[TOTAL_COINS];     // colors (vec3(0) = recollida)
-        int  filaMoneda[TOTAL_COINS];        // fila al laberint (índex paral·lel)
-        int  colMoneda[TOTAL_COINS];         // columna al laberint
-        vec3 normMonedaMon;                  // direcció del focus (totes giren igual)
+    // Càmera
+    float fov, ra, znear, zfar, diametre, alpha_zoom, alpha_v;
+    bool primeraPersona = false;
+    bool isMiniCam = false;
+    vec3 obs, vrp, up;
 
-        GLuint posMonedesLoc;
-        GLuint colMonedesLoc;
-        GLuint normMonedaLoc;
+    // Escena
+    float radiEscena;
+    vec3 centreEscena;
+    float angleSol = 90.0f;   // Angle d'elevació del sol en graus (0 = equador est, 90 = zenit, 180 = equador oest)
+    bool modeNocturn = false;   // Mode dia/nit
 
-        Mesh *meshParet = nullptr;
-        Mesh *meshTorre = nullptr;
+    vec3 posLlumMon;   // Posició de la llum en coordenades de món (Increment 5)
+    vec3 colLlumVal;   // Color del focus principal
+    vec3 colSolUser = vec3(1.0f);   // Color del sol triat amb el color picker (mode dia)
+    vec3 llumAmbVal;   // Llum ambient
 
-        // Capsa de la paret (block.obj), carregada amb assimp com la torre
-        float escalaParet = 1.0f;
-        vec3  centreBaseParet = vec3(0.0f);
+    vec3 posLlanternaMon;     // Posició de la llanterna en MÓN (cap de Morty)
+    vec3 colLlanternaVal;     // Color de la llanterna (groc quan està encesa, negre quan no)
+    vec3 posFocusGhostMon;
+    vec3 colFocusGhostVal;
 
-        // Models
-        Model models[4];
+    // Mouse move
+    typedef enum { NONE = 0, CAMMOVE = 1, ZOOM = 2} Action;
+    Action currentAction;
+    int x, y;
+    float psy, theta;
 
-        // Arrays per operar amb els models
-        vec3 centreBaseModels[4];
-        vec3 midesFinalsModels[4];
-        float escalaModels[4]; // -> Conté els factors d'escala necessaris per obtenir les mides desitjades dels models
-        float alcadaDesitjada[4] = {1.5f, 0.65f, 0.5f, 6.0f}; // -> Conté les mides dels models que ens demana l'enunciat
+    // Morty
+    float angleMorty;
+    bool iniMorty = false;
+    vec3 posMorty, dirMorty;
 
-        // Laberint
-        static const int MATRIU_FILES = 20;
-        static const int MATRIU_COLUMNES = 10;
-        int laberint[MATRIU_FILES][MATRIU_COLUMNES] = {
-            1,1,1,1,1,1,1,1,1,1,
-            1,0,0,0,1,0,0,0,1,1,
-            1,0,1,0,0,0,0,0,1,1,
-            4,0,1,1,0,1,0,0,1,1,
-            1,1,1,1,1,0,0,1,1,1,
-            1,1,0,0,0,0,1,1,0,1,
-            1,1,0,1,0,1,1,1,0,1,
-            1,1,0,1,0,0,1,0,0,1,
-            1,0,0,1,1,0,1,0,1,1,
-            1,1,0,0,0,0,0,2,0,1,
-            1,0,0,0,0,1,0,0,0,1,
-            1,0,0,1,0,1,1,1,0,1,
-            1,0,0,1,3,0,0,0,0,1,
-            1,0,1,1,1,1,1,1,1,1,
-            1,0,1,0,0,0,0,0,0,1,
-            1,0,1,0,1,1,1,0,0,1,
-            1,0,0,0,1,0,0,0,1,1,
-            1,0,1,0,0,0,1,1,0,4,
-            1,0,1,0,0,0,0,0,0,1,
-            1,1,1,1,1,1,1,1,1,1
-        };
+    // Gir monedes
+    QTimer timerCoins;
+    bool gir = true;
+    float angleCoins;
 
-        float alturaInicialLaberint = 1.1f; // -> Això ho deixem harcoded perque l'alçada del terra + les parets és fixa
-        float alturaTerra = 0.1f; // Íbid amb alturaInicialLaberint
-        int comptadorCoins;
-        vec3 limits[2];
-        vec3 centreBaseLaberint;
+    //Fantasma
+    float angleFantasma;
+    bool iniFantasma = false;
+    vec3 posFantasma, dirFantasma;
 
-        // Array per guardar les TGs inicials dels models
-        mat4 TGbase[4];
+    float fovMin = radians(10.0f);
+    float fovMax = radians(150.0f);
 
-        // Càmera
-        float fov, ra, znear, zfar, diametre, alpha_zoom, alpha_v;
-        bool primeraPersona = false;
-        bool isMiniCam = false;
-        vec3 obs, vrp, up;
-
-        // Escena
-        float radiEscena;
-        vec3 centreEscena;
-        float angleSol = 90.0f;   // Angle d'elevació del sol en graus (0 = equador est, 90 = zenit, 180 = equador oest)
-        bool modeNocturn = false;   // Mode dia/nit
-
-        vec3 posLlumMon;   // Posició de la llum en coordenades de món (Increment 5)
-        vec3 colLlumVal;   // Color del focus principal
-        vec3 colSolUser = vec3(1.0f);   // Color del sol triat amb el color picker (mode dia)
-        vec3 llumAmbVal;   // Llum ambient
-
-        vec3 posLlanternaMon;     // Posició de la llanterna en MÓN (cap de Morty)
-        vec3 colLlanternaVal;     // Color de la llanterna (groc quan està encesa, negre quan no)
-        vec3 posFocusGhostMon;
-        vec3 colFocusGhostVal;
-
-        // Mouse move
-        typedef enum { NONE = 0, CAMMOVE = 1, ZOOM = 2} Action;
-        Action currentAction;
-        int x, y;
-        float psy, theta;
-
-        // Morty
-        float angleMorty;
-        bool iniMorty = false;
-        vec3 posMorty, dirMorty;
-
-        // Gir monedes
-        QTimer timerCoins;
-        bool gir = true;
-        float angleCoins;
-
-        //Fantasma
-        float angleFantasma;
-        bool iniFantasma = false;
-        vec3 posFantasma, dirFantasma;
-
-        float fovMin = radians(10.0f);
-        float fovMax = radians(150.0f);
-
-        float modifier;
+    float modifier;
 
 };
