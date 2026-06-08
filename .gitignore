@@ -1,8 +1,10 @@
 # Build directories (a qualsevol nivell)
 build/
 build-*/
+build_test/
 **/build/
 **/build-*/
+**/build_test/
 
 # Qt Creator user settings
 *.pro.user
